@@ -1,0 +1,2429 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Enhanced Glass House - Circular Estate with River, Mountains & Living Nature</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet">
+<style>
+:root {
+  --bg:#f3f4f2; --fg:#1f2421; --mute:#5d6660; --line:#cfd4d0;
+  --accent:#8a5a2e; --on:#fff; --card:#ffffffee;
+  --head:"Space Grotesk",system-ui,sans-serif;
+  --body:Inter,system-ui,sans-serif;
+}
+@media (prefers-color-scheme:dark) {
+  :root:not([data-theme="light"]) {
+    --bg:#161917; --fg:#e8ebe8; --mute:#9ea8a1; --line:#343a36;
+    --accent:#d39a64; --on:#1b130b; --card:#1f2421ee; color-scheme:dark;
+  }
+}
+:root[data-theme="dark"] { --bg:#161917; --fg:#e8ebe8; --mute:#9ea8a1; --line:#343a36; --accent:#d39a64; --on:#1b130b; --card:#1f2421ee; color-scheme:dark; }
+*{box-sizing:border-box}
+html,body{height:100%;margin:0;font-family:var(--body);background:var(--bg);color:var(--fg)}
+main{height:100%;display:flex;flex-direction:column;padding:12px;padding-left:max(12px,env(safe-area-inset-left,0px));padding-right:max(12px,env(safe-area-inset-right,0px));gap:8px}
+header{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:8px}
+h1{font:700 24px/1.2 var(--head);margin:0}
+p{margin:2px 0 0;color:var(--mute);font-size:13px}
+#stage{flex:1;min-height:300px;position:relative;border-radius:12px;overflow:hidden;background:linear-gradient(180deg,#8ec5e8 0%,#b8d8f0 50%,#e8f0e8 100%);box-shadow:inset 0 0 0 1px var(--line),0 10px 40px -10px #0003}
+#stage canvas{display:block;touch-action:none}
+.controls{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+button{font:500 13px var(--body);padding:8px 12px;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--fg);cursor:pointer;backdrop-filter:blur(8px);transition:all .15s}
+button:hover{background:var(--line);transform:translateY(-1px)}
+button[aria-pressed="true"]{background:var(--accent);border-color:var(--accent);color:var(--on)}
+button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.slider-group{display:flex;align-items:center;gap:8px;padding:0 4px}
+.slider-group label{font-size:12px;color:var(--mute);white-space:nowrap}
+input[type=range]{width:120px;accent-color:var(--accent)}
+.stats{display:flex;gap:16px;font-size:11px;color:var(--mute);font-family:ui-monospace,SFMono-Regular,Menlo,monospace}
+@media (max-width:640px){header{flex-direction:column;align-items:flex-start}h1{font-size:20px}.slider-group input[type=range]{width:80px}}
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <div>
+      <h1>Glass House Estate</h1>
+      <p>Circular glass pavilion · 6 private suites · flowing river · living valley · mountain backdrop</p>
+    </div>
+    <div class="stats" id="stats">Triangles: — | FPS: — | Entities: —</div>
+  </header>
+  <div id="stage"><div id="msg" style="position:absolute;inset:0;display:grid;place-content:center;color:var(--fg);text-align:center;padding:16px">Loading estate…</div></div>
+  <div class="controls" role="group" aria-label="Camera views">
+    <button data-view="aerial" aria-pressed="true">Aerial</button>
+    <button data-view="ground">Ground</button>
+    <button data-view="river">River View</button>
+    <button data-view="mountain">Mountain</button>
+    <button data-view="interior">Interior</button>
+  </div>
+  <div class="controls" role="group" aria-label="Layer toggles">
+    <button id="toggleRoof" aria-pressed="true">Roof</button>
+    <button id="toggleRiver" aria-pressed="true">River</button>
+    <button id="toggleWildlife" aria-pressed="true">Wildlife</button>
+    <button id="toggleMountains" aria-pressed="true">Mountains</button>
+    <button id="toggleFlowers" aria-pressed="true">Flowers</button>
+    <button id="toggleSpin" aria-pressed="false">Auto-rotate</button>
+  </div>
+  <div class="controls">
+    <div class="slider-group"><label>Time of Day</label><input type="range" id="timeOfDay" min="0" max="1" step="0.01" value="0.35"></div>
+    <div class="slider-group"><label>River Flow</label><input type="range" id="riverSpeed" min="0" max="3" step="0.1" value="1"></div>
+    <div class="slider-group"><label>Wildlife</label><input type="range" id="wildlifeCount" min="0" max="80" step="1" value="45"></div>
+    <div class="slider-group"><label>Wind</label><input type="range" id="windStrength" min="0" max="2" step="0.1" value="0.5"></div>
+  </div>
+</main>
+
+<script type="importmap">
+{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.165.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.165.0/examples/jsm/"}}
+</script>
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { FilmPass } from 'three/addons/postprocessing/FilmPass.js';
+
+// ─── Configuration ────────────────────────────────────────────────────────
+const CONFIG = {
+  houseRadius: 28,           // Enlarged circular house
+  houseHeight: 6.5,
+  wallHeight: 4.2,
+  roofHeight: 3.8,
+  numRooms: 6,
+  riverWidth: 5.5,
+  estateRadius: 180,         // Full valley extent
+  mountainDistance: 160,
+  mountainHeight: 90,
+  timeOfDay: 0.35,           // 0=night, 0.25=sunrise, 0.5=noon, 0.75=sunset
+  riverSpeed: 1.0,
+  wildlifeCount: 45,
+  windStrength: 0.5
+};
+
+// ─── State ────────────────────────────────────────────────────────────────
+const state = {
+  roofVisible: true,
+  riverVisible: true,
+  wildlifeVisible: true,
+  mountainsVisible: true,
+  flowersVisible: true,
+  autoRotate: false,
+  currentView: 'aerial',
+  time: 0,
+  frameCount: 0,
+  lastFpsUpdate: 0,
+  fps: 60
+};
+
+// ─── Three.js Core ────────────────────────────────────────────────────────
+const stage = document.getElementById('stage');
+const msg = document.getElementById('msg');
+const statsEl = document.getElementById('stats');
+
+let renderer, scene, camera, controls, composer;
+let clock = new THREE.Clock();
+let animationId = null;
+
+// Groups for toggling
+const groups = {
+  roof: new THREE.Group(),
+  river: new THREE.Group(),
+  wildlife: new THREE.Group(),
+  mountains: new THREE.Group(),
+  flowers: new THREE.Group(),
+  house: new THREE.Group(),
+  interior: new THREE.Group(),
+  environment: new THREE.Group()
+};
+
+// ─── Initialize ───────────────────────────────────────────────────────────
+async function init() {
+  try {
+    // Renderer
+    renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: 'high-performance' });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.setSize(stage.clientWidth, stage.clientHeight);
+    renderer.outputColorSpace = THREE.SRGBColorSpace;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.0;
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    stage.appendChild(renderer.domElement);
+
+    // Scene
+    scene = new THREE.Scene();
+
+    // Camera
+    camera = new THREE.PerspectiveCamera(42, stage.clientWidth / stage.clientHeight, 0.1, 2000);
+    camera.position.set(0, 65, 90);
+
+    // Controls
+    controls = new OrbitControls(camera, renderer.domElement);
+    controls.enableDamping = true;
+    controls.dampingFactor = 0.05;
+    controls.maxPolarAngle = Math.PI * 0.495;
+    controls.minDistance = 8;
+    controls.maxDistance = 400;
+    controls.autoRotateSpeed = 0.3;
+
+    // Post-processing
+    composer = new EffectComposer(renderer);
+    composer.addPass(new RenderPass(scene, camera));
+    const bloom = new UnrealBloomPass(new THREE.Vector2(stage.clientWidth, stage.clientHeight), 0.15, 0.4, 0.85);
+    composer.addPass(bloom);
+    composer.addPass(new FilmPass(0.08, 0.02, 648, false));
+
+    // Build the world
+    await buildWorld();
+
+    // UI bindings
+    bindUI();
+
+    // Start render loop
+    msg.remove();
+    animate();
+
+  } catch (e) {
+    console.error(e);
+    msg.textContent = 'Failed to initialize. Check console.';
+  }
+}
+
+// ─── World Building ───────────────────────────────────────────────────────
+async function buildWorld() {
+  // Add all groups to scene
+  Object.values(groups).forEach(g => scene.add(g));
+
+  // 1. Sky & Atmosphere
+  createSkyAtmosphere();
+
+  // 2. Terrain & Mountains
+  createTerrainAndMountains();
+
+  // 3. River System
+  createRiverSystem();
+
+  // 4. Circular Glass House (Enlarged, 6 Rooms)
+  await createCircularGlassHouse();
+
+  // 5. Living Nature (Flowers, Trees, Plants)
+  createLivingNature();
+
+  // 6. Wildlife (Animals with AI movement)
+  createWildlife();
+
+  // 7. Lighting
+  createLighting();
+
+  // Initial view
+  setView('aerial');
+}
+
+// ─── 1. Sky & Atmosphere ──────────────────────────────────────────────────
+function createSkyAtmosphere() {
+  // Sky dome with procedural gradient
+  const skyGeo = new THREE.SphereGeometry(800, 64, 32);
+  const skyMat = new THREE.ShaderMaterial({
+    uniforms: {
+      uTime: { value: 0 },
+      uSunPosition: { value: new THREE.Vector3() },
+      uTimeOfDay: { value: CONFIG.timeOfDay }
+    },
+    vertexShader: `
+      varying vec3 vWorldPos; varying vec2 vUv; varying vec3 vNormal;
+      void main() {
+        vUv = uv;
+        vNormal = normalize(normalMatrix * normal);
+        vWorldPos = (modelMatrix * vec4(position, 1.0)).xyz;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+      }
+    `,
+    fragmentShader: `
+      uniform float uTime; uniform vec3 uSunPosition; uniform float uTimeOfDay;
+      varying vec3 vWorldPos; varying vec2 vUv; varying vec3 vNormal;
+      #define PI 3.14159265359
+      float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+      float noise(vec2 p) {
+        vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+        return mix(mix(hash(i), hash(i + vec2(1,0)), f.x), mix(hash(i + vec2(0,1)), hash(i + vec2(1,1)), f.x), f.y);
+      }
+      float fbm(vec2 p) {
+        float v = 0.0, a = 0.5; vec2 s = p;
+        for(int i=0;i<5;i++) { v += a * noise(s); s *= 2.0; a *= 0.5; }
+        return v;
+      }
+      vec3 skyColor(float y, float sunY, float tod) {
+        // Time of day colors
+        vec3 nightSky = vec3(0.02, 0.03, 0.08);
+        vec3 dawnSky = vec3(0.15, 0.12, 0.22);
+        vec3 daySky = vec3(0.45, 0.65, 0.92);
+        vec3 duskSky = vec3(0.35, 0.25, 0.35);
+        vec3 horizonDawn = vec3(1.0, 0.55, 0.25);
+        vec3 horizonDay = vec3(0.75, 0.88, 0.98);
+        vec3 horizonDusk = vec3(1.0, 0.45, 0.2);
+        vec3 horizonNight = vec3(0.1, 0.1, 0.2);
+
+        float dayFactor = smoothstep(0.2, 0.35, tod) - smoothstep(0.65, 0.8, tod);
+        float dawnFactor = smoothstep(0.15, 0.25, tod) * (1.0 - smoothstep(0.25, 0.35, tod));
+        float duskFactor = smoothstep(0.65, 0.75, tod) * (1.0 - smoothstep(0.75, 0.85, tod));
+        float nightFactor = 1.0 - dayFactor - dawnFactor - duskFactor;
+
+        vec3 zenith = mix(nightSky, mix(dawnSky, mix(daySky, duskSky, dayFactor), dawnFactor), nightFactor);
+        vec3 horizon = mix(horizonNight, mix(horizonDawn, mix(horizonDay, horizonDusk, dayFactor), dawnFactor), nightFactor);
+
+        float h = clamp(y * 0.5 + 0.5, 0.0, 1.0);
+        vec3 c = mix(horizon, zenith, h * h);
+
+        // Sun glow
+        vec3 toSun = normalize(uSunPosition);
+        float sunDot = max(dot(normalize(vWorldPos), toSun), 0.0);
+        float sunGlow = pow(sunDot, 32.0) * 1.5 * clamp(tod * 2.0, 0.0, 1.0) * clamp((1.0 - tod) * 2.0, 0.0, 1.0);
+        c += vec3(1.0, 0.85, 0.5) * sunGlow;
+
+        // Stars at night
+        if (tod < 0.2 || tod > 0.8) {
+          float star = pow(fbm(vUv * 400.0 + uTime * 0.01), 8.0) * (1.0 - smoothstep(0.1, 0.3, tod)) * (1.0 - smoothstep(0.7, 0.9, tod));
+          c += vec3(star) * 0.8;
+        }
+        return c;
+      }
+      void main() {
+        float y = vNormal.y;
+        vec3 color = skyColor(y, uSunPosition.y, uTimeOfDay);
+        gl_FragColor = vec4(color, 1.0);
+      }
+    `,
+    side: THREE.BackSide,
+    depthWrite: false
+  });
+  const sky = new THREE.Mesh(skyGeo, skyMat);
+  sky.renderOrder = -10;
+  scene.add(sky);
+  state.skyMesh = sky;
+  state.skyMaterial = skyMat;
+
+  // Fog
+  scene.fog = new THREE.FogExp2(0x8ec5e8, 0.0018);
+}
+
+// ─── 2. Terrain & Mountains ───────────────────────────────────────────────
+function createTerrainAndMountains() {
+  // Base terrain - large circular valley floor
+  const terrainGeo = new THREE.CircleGeometry(CONFIG.estateRadius, 128);
+  terrainGeo.rotateX(-Math.PI / 2);
+  const terrainMat = new THREE.MeshStandardMaterial({
+    color: 0x6b7d5a,
+    roughness: 0.95,
+    metalness: 0.0,
+    vertexColors: true
+  });
+
+  // Vertex colors for terrain variation
+  const pos = terrainGeo.attributes.position;
+  const colors = new Float32Array(pos.count * 3);
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i);
+    const z = pos.getY(i); // after rotation, y is z
+    const dist = Math.sqrt(x * x + z * z);
+    const normalizedDist = dist / CONFIG.estateRadius;
+
+    // River path influence
+    const riverInfluence = Math.exp(-Math.pow((Math.atan2(z, x) + 0.2) * 0.5 * CONFIG.estateRadius, 2) / (2 * 15 * 15));
+
+    // Base terrain color variation
+    let r = 0.42 + 0.08 * Math.sin(x * 0.1) * Math.cos(z * 0.1);
+    let g = 0.49 + 0.06 * Math.sin(x * 0.07) * Math.cos(z * 0.09);
+    let b = 0.35 + 0.05 * Math.sin(x * 0.13);
+
+    // Near river - wetter, darker
+    if (riverInfluence > 0.3) {
+      r *= 0.7; g *= 0.8; b *= 0.9;
+    }
+    // Near house - manicured
+    if (dist < CONFIG.houseRadius + 20) {
+      r = 0.35 + 0.05 * Math.sin(x * 0.2);
+      g = 0.48 + 0.04 * Math.cos(z * 0.2);
+      b = 0.28;
+    }
+
+    colors[i * 3] = r;
+    colors[i * 3 + 1] = g;
+    colors[i * 3 + 2] = b;
+  }
+  terrainGeo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+
+  const terrain = new THREE.Mesh(terrainGeo, terrainMat);
+  terrain.receiveShadow = true;
+  terrain.position.y = -0.5;
+  groups.environment.add(terrain);
+  state.terrain = terrain;
+
+  // Mountain range - full circle around the valley
+  createMountainRange();
+
+  // Hills and mounds
+  createHillsAndMounds();
+}
+
+function createMountainRange() {
+  const mountainCount = 36; // Full circle
+  const mountainGeo = new THREE.ConeGeometry(1, 1, 8, 1);
+  mountainGeo.rotateX(Math.PI); // Point up
+
+  // Create instanced mountains for performance
+  const mountainMaterial = new THREE.MeshStandardMaterial({
+    color: 0x4a5568,
+    roughness: 1.0,
+    metalness: 0.0,
+    vertexColors: true,
+    flatShading: true
+  });
+
+  const instancedGeo = new THREE.InstancedBufferGeometry();
+  instancedGeo.index = mountainGeo.index;
+  instancedGeo.attributes = mountainGeo.attributes;
+
+  const count = mountainCount;
+  const translations = new Float32Array(count * 3);
+  const scales = new Float32Array(count * 3);
+  const rotations = new Float32Array(count);
+  const colors = new Float32Array(count * 3 * 3); // per vertex color
+
+  // Base mountain vertex colors
+  const basePos = mountainGeo.attributes.position;
+  const baseColors = new Float32Array(basePos.count * 3);
+  for (let i = 0; i < basePos.count; i++) {
+    const y = basePos.getY(i);
+    const h = (y + 0.5); // 0 to 1
+    // Darker at top (rock), greener at bottom
+    baseColors[i * 3] = 0.28 + 0.1 * (1 - h);
+    baseColors[i * 3 + 1] = 0.32 + 0.08 * (1 - h);
+    baseColors[i * 3 + 2] = 0.38 + 0.05 * (1 - h);
+  }
+  // We'll use instance color instead
+
+  for (let i = 0; i < count; i++) {
+    const angle = (i / count) * Math.PI * 2 + Math.random() * 0.15;
+    const distance = CONFIG.mountainDistance + Math.random() * 30;
+    const height = CONFIG.mountainHeight * (0.6 + Math.random() * 0.8);
+    const baseRadius = height * 0.6;
+
+    translations[i * 3] = Math.cos(angle) * distance;
+    translations[i * 3 + 1] = height * 0.5 - 0.5; // Center at base
+    translations[i * 3 + 2] = Math.sin(angle) * distance;
+
+    scales[i * 3] = baseRadius;
+    scales[i * 3 + 1] = height;
+    scales[i * 3 + 2] = baseRadius;
+
+    rotations[i] = Math.random() * Math.PI * 2;
+  }
+
+  instancedGeo.setAttribute('instanceMatrix', new THREE.InstancedBufferAttribute(new Float32Array(count * 16), 16).setUsage(THREE.DynamicDrawUsage)); // We'll compute matrix in shader
+  // Instead, use InstancedMesh for simpler approach
+  const mountainMesh = new THREE.InstancedMesh(mountainGeo, mountainMaterial, count);
+  mountainMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  mountainMesh.castShadow = true;
+  mountainMesh.receiveShadow = true;
+
+  const dummy = new THREE.Object3D();
+  for (let i = 0; i < count; i++) {
+    const angle = (i / count) * Math.PI * 2 + Math.random() * 0.15;
+    const distance = CONFIG.mountainDistance + Math.random() * 30;
+    const height = CONFIG.mountainHeight * (0.6 + Math.random() * 0.8);
+    const baseRadius = height * 0.6;
+
+    dummy.position.set(
+      Math.cos(angle) * distance,
+      height * 0.5 - 0.5,
+      Math.sin(angle) * distance
+    );
+    dummy.rotation.y = Math.random() * Math.PI * 2;
+    dummy.scale.set(baseRadius, height, baseRadius);
+    dummy.updateMatrix();
+    mountainMesh.setMatrixAt(i, dummy.matrix);
+  }
+  mountainMesh.instanceMatrix.needsUpdate = true;
+  groups.mountains.add(mountainMesh);
+  state.mountainMesh = mountainMesh;
+
+  // Far background mountains (larger, simpler)
+  const farMountainGeo = new THREE.ConeGeometry(1, 1, 6, 1);
+  farMountainGeo.rotateX(Math.PI);
+  const farMountainMat = new THREE.MeshStandardMaterial({
+    color: 0x3d4a5e,
+    roughness: 1.0,
+    metalness: 0.0,
+    flatShading: true,
+    transparent: true,
+    opacity: 0.7
+  });
+  const farCount = 18;
+  const farMesh = new THREE.InstancedMesh(farMountainGeo, farMountainMat, farCount);
+  for (let i = 0; i < farCount; i++) {
+    const angle = (i / farCount) * Math.PI * 2 + Math.random() * 0.3;
+    const distance = CONFIG.mountainDistance * 1.5 + Math.random() * 50;
+    const height = CONFIG.mountainHeight * 1.5 * (0.7 + Math.random() * 0.6);
+    const baseRadius = height * 0.8;
+    dummy.position.set(Math.cos(angle) * distance, height * 0.5 - 0.5, Math.sin(angle) * distance);
+    dummy.rotation.y = Math.random() * Math.PI * 2;
+    dummy.scale.set(baseRadius, height, baseRadius);
+    dummy.updateMatrix();
+    farMesh.setMatrixAt(i, dummy.matrix);
+  }
+  farMesh.instanceMatrix.needsUpdate = true;
+  groups.mountains.add(farMesh);
+  state.farMountainMesh = farMesh;
+}
+
+function createHillsAndMounds() {
+  // Rolling hills between house and mountains
+  const hillCount = 60;
+  const hillGeo = new THREE.SphereGeometry(1, 16, 12);
+  hillGeo.scale(1, 0.3, 1);
+  const hillMat = new THREE.MeshStandardMaterial({
+    color: 0x5d7a52,
+    roughness: 0.95,
+    metalness: 0.0,
+    flatShading: true
+  });
+  const hillMesh = new THREE.InstancedMesh(hillGeo, hillMat, hillCount);
+  for (let i = 0; i < hillCount; i++) {
+    const angle = Math.random() * Math.PI * 2;
+    const distance = CONFIG.houseRadius + 25 + Math.random() * (CONFIG.mountainDistance - CONFIG.houseRadius - 40);
+    const scale = 8 + Math.random() * 20;
+    dummy.position.set(
+      Math.cos(angle) * distance,
+      -0.5 + scale * 0.15,
+      Math.sin(angle) * distance
+    );
+    dummy.rotation.set(Math.random() * 0.3, Math.random() * Math.PI * 2, Math.random() * 0.3);
+    dummy.scale.set(scale, scale * 0.4, scale);
+    dummy.updateMatrix();
+    hillMesh.setMatrixAt(i, dummy.matrix);
+  }
+  hillMesh.instanceMatrix.needsUpdate = true;
+  hillMesh.castShadow = true;
+  hillMesh.receiveShadow = true;
+  groups.environment.add(hillMesh);
+  state.hillMesh = hillMesh;
+}
+
+// ─── 3. River System ──────────────────────────────────────────────────────
+function createRiverSystem() {
+  const riverGroup = groups.river;
+
+  // River path: enters from mountain, flows through house center, exits opposite side
+  const riverPoints = [];
+  const segments = 120;
+  const riverStartAngle = Math.PI * 0.1; // Slight offset from center line
+  const riverEndAngle = Math.PI * 1.1;
+
+  for (let i = 0; i <= segments; i++) {
+    const t = i / segments;
+    const angle = THREE.MathUtils.lerp(riverStartAngle, riverEndAngle, t);
+    const distFromCenter = CONFIG.houseRadius * 1.5 + Math.sin(t * Math.PI * 2) * 8; // Meandering
+
+    // River widens near house
+    let width = CONFIG.riverWidth;
+    if (t > 0.35 && t < 0.65) {
+      const houseT = (t - 0.35) / 0.3;
+      width = THREE.MathUtils.lerp(CONFIG.riverWidth, CONFIG.riverWidth * 2.5, Math.sin(houseT * Math.PI));
+    }
+
+    riverPoints.push({
+      angle,
+      radius: distFromCenter,
+      width,
+      depth: 1.2 + Math.sin(t * Math.PI) * 0.5
+    });
+  }
+
+  // Create river geometry using spline
+  const splinePoints = riverPoints.map(p => new THREE.Vector3(
+    Math.cos(p.angle) * p.radius,
+    -0.6,
+    Math.sin(p.angle) * p.radius
+  ));
+  const curve = new THREE.CatmullRomCurve3(splinePoints, false, 'centripetal', 0.3);
+
+  // River bed (extruded shape along curve)
+  const riverGeo = new THREE.TubeGeometry(curve, segments * 2, 1, 8, false);
+  const riverMat = new THREE.MeshPhysicalMaterial({
+    color: 0x1a3a4a,
+    roughness: 0.05,
+    metalness: 0.0,
+    transmission: 0.85,
+    thickness: 2.0,
+    ior: 1.33,
+    envMapIntensity: 1.5,
+    clearcoat: 1.0,
+    clearcoatRoughness: 0.05,
+    side: THREE.DoubleSide
+  });
+  const riverMesh = new THREE.Mesh(riverGeo, riverMat);
+  riverMesh.receiveShadow = true;
+  riverGroup.add(riverMesh);
+  state.riverMesh = riverMesh;
+  state.riverCurve = curve;
+  state.riverPoints = riverPoints;
+
+  // River banks
+  createRiverBanks(curve, riverPoints);
+
+  // Water surface with animated flow
+  createWaterSurface(curve, riverPoints);
+
+  // River foam/rapids particles
+  createRiverParticles(curve);
+}
+
+function createRiverBanks(curve, points) {
+  const bankGeo = new THREE.BufferGeometry();
+  const positions = [];
+  const uvs = [];
+  const normals = [];
+  const indices = [];
+
+  const bankWidth = 3.5;
+  const bankHeight = 1.0;
+
+  for (let i = 0; i < points.length; i++) {
+    const p = points[i];
+    const nextIdx = Math.min(i + 1, points.length - 1);
+    const tangent = new THREE.Vector3().subVectors(
+      new THREE.Vector3(Math.cos(points[nextIdx].angle) * points[nextIdx].radius, 0, Math.sin(points[nextIdx].angle) * points[nextIdx].radius),
+      new THREE.Vector3(Math.cos(p.angle) * p.radius, 0, Math.sin(p.angle) * p.radius)
+    ).normalize();
+    const normal = new THREE.Vector3(-tangent.z, 0, tangent.x);
+
+    const center = new THREE.Vector3(Math.cos(p.angle) * p.radius, 0, Math.sin(p.angle) * p.radius);
+    const left = center.clone().addScaledVector(normal, p.width * 0.5 + bankWidth);
+    const right = center.clone().addScaledVector(normal, -p.width * 0.5 - bankWidth);
+
+    // Left bank vertices
+    positions.push(left.x, -0.5, left.z, left.x, bankHeight - 0.5, left.z);
+    uvs.push(i / (points.length - 1), 0, i / (points.length - 1), 1);
+    // Right bank vertices
+    positions.push(right.x, -0.5, right.z, right.x, bankHeight - 0.5, right.z);
+    uvs.push(i / (points.length - 1), 0, i / (points.length - 1), 1);
+  }
+
+  // Build indices for triangle strips
+  for (let i = 0; i < points.length - 1; i++) {
+    const base = i * 4;
+    // Left bank quad
+    indices.push(base, base + 1, base + 4, base + 4, base + 1, base + 5);
+    // Right bank quad
+    indices.push(base + 2, base + 6, base + 3, base + 3, base + 6, base + 7);
+  }
+
+  bankGeo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  bankGeo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+  bankGeo.setIndex(indices);
+  bankGeo.computeVertexNormals();
+
+  const bankMat = new THREE.MeshStandardMaterial({
+    color: 0x3d4a38,
+    roughness: 0.95,
+    metalness: 0.0,
+    vertexColors: false
+  });
+  const bankMesh = new THREE.Mesh(bankGeo, bankMat);
+  bankMesh.castShadow = true;
+  bankMesh.receiveShadow = true;
+  groups.river.add(bankMesh);
+  state.bankMesh = bankMesh;
+
+  // Pebbles on banks
+  createBankPebbles(points);
+}
+
+function createBankPebbles(points) {
+  const pebbleGeo = new THREE.SphereGeometry(1, 6, 4);
+  const pebbleMat = new THREE.MeshStandardMaterial({
+    color: 0x6b7a75,
+    roughness: 0.8,
+    metalness: 0.1,
+    flatShading: true
+  });
+  const pebbleCount = points.length * 8;
+  const pebbleMesh = new THREE.InstancedMesh(pebbleGeo, pebbleMat, pebbleCount);
+  let idx = 0;
+  for (let i = 0; i < points.length; i += 3) {
+    const p = points[i];
+    const tangent = new THREE.Vector3(
+      -Math.sin(p.angle), 0, Math.cos(p.angle)
+    );
+    for (let side = -1; side <= 1; side += 2) {
+      for (let k = 0; k < 4; k++) {
+        const offset = (Math.random() - 0.5) * p.width * 0.5;
+        const along = (Math.random() - 0.5) * 8;
+        const pos = new THREE.Vector3(
+          Math.cos(p.angle) * p.radius, 0, Math.sin(p.angle) * p.radius
+        ).addScaledVector(tangent, side * (p.width * 0.5 + 1 + Math.random() * 2))
+         .addScaledVector(new THREE.Vector3(Math.cos(p.angle), 0, Math.sin(p.angle)), along);
+        pos.y = -0.4 + Math.random() * 0.3;
+        dummy.position.copy(pos);
+        dummy.rotation.set(Math.random() * Math.PI, Math.random() * Math.PI, 0);
+        const s = 0.15 + Math.random() * 0.25;
+        dummy.scale.setScalar(s);
+        dummy.updateMatrix();
+        pebbleMesh.setMatrixAt(idx++, dummy.matrix);
+      }
+    }
+  }
+  pebbleMesh.instanceMatrix.needsUpdate = true;
+  pebbleMesh.count = idx;
+  pebbleMesh.castShadow = true;
+  groups.river.add(pebbleMesh);
+}
+
+function createWaterSurface(curve, points) {
+  // Animated water surface with flow map
+  const surfaceGeo = new THREE.PlaneGeometry(1, 1, 64, 64);
+  const surfaceMat = new THREE.MeshPhysicalMaterial({
+    color: 0x1e4a5e,
+    roughness: 0.02,
+    metalness: 0.0,
+    transmission: 0.9,
+    thickness: 1.5,
+    ior: 1.33,
+    envMapIntensity: 1.8,
+    clearcoat: 1.0,
+    clearcoatRoughness: 0.03,
+    side: THREE.DoubleSide,
+    vertexColors: true
+  });
+
+  // We'll use a custom shader for animated flow
+  const flowGeo = new THREE.BufferGeometry();
+  const flowPositions = [];
+  const flowUvs = [];
+  const flowIndices = [];
+
+  const segs = points.length - 1;
+  const crossSegs = 12;
+
+  for (let i = 0; i <= segs; i++) {
+    const t = i / segs;
+    const pt = curve.getPoint(t);
+    const tangent = curve.getTangent(t);
+    const normal = new THREE.Vector3(-tangent.z, 0, tangent.x);
+    const width = points[i].width * 0.95;
+
+    for (let j = 0; j <= crossSegs; j++) {
+      const u = j / crossSegs - 0.5;
+      const pos = pt.clone().addScaledVector(normal, u * width);
+      pos.y = -0.35;
+      flowPositions.push(pos.x, pos.y, pos.z);
+      flowUvs.push(t, j / crossSegs);
+    }
+  }
+
+  for (let i = 0; i < segs; i++) {
+    for (let j = 0; j < crossSegs; j++) {
+      const a = i * (crossSegs + 1) + j;
+      const b = a + 1;
+      const c = a + crossSegs + 1;
+      const d = c + 1;
+      flowIndices.push(a, c, b, b, c, d);
+    }
+  }
+
+  flowGeo.setAttribute('position', new THREE.Float32BufferAttribute(flowPositions, 3));
+  flowGeo.setAttribute('uv', new THREE.Float32BufferAttribute(flowUvs, 2));
+  flowGeo.setIndex(flowIndices);
+  flowGeo.computeVertexNormals();
+
+  const flowMat = new THREE.MeshPhysicalMaterial({
+    color: 0x2a5a7a,
+    roughness: 0.01,
+    metalness: 0.0,
+    transmission: 0.92,
+    thickness: 1.5,
+    ior: 1.33,
+    envMapIntensity: 2.0,
+    clearcoat: 1.0,
+    clearcoatRoughness: 0.02,
+    side: THREE.DoubleSide,
+    transparent: true,
+    opacity: 0.95
+  });
+
+  // Custom shader for animated flow
+  flowMat.onBeforeCompile = (shader) => {
+    shader.uniforms.uTime = { value: 0 };
+    shader.uniforms.uFlowSpeed = { value: CONFIG.riverSpeed };
+    shader.vertexShader = shader.vertexShader.replace(
+      '#include <common>',
+      `#include <common>
+      uniform float uTime;
+      uniform float uFlowSpeed;
+      varying vec2 vFlowUv;
+      `
+    ).replace(
+      '#include <begin_vertex>',
+      `#include <begin_vertex>
+      vFlowUv = uv;
+      `
+    );
+    shader.fragmentShader = shader.fragmentShader.replace(
+      '#include <common>',
+      `#include <common>
+      uniform float uTime;
+      uniform float uFlowSpeed;
+      varying vec2 vFlowUv;
+      `
+    ).replace(
+      'vec4 diffuseColor = vec4( diffuse, opacity );',
+      `
+      // Animated caustics and flow
+      float flow = vFlowUv.x * 20.0 - uTime * uFlowSpeed * 3.0;
+      float foam = sin(flow + vFlowUv.y * 40.0) * 0.5 + 0.5;
+      foam = smoothstep(0.7, 0.95, foam) * smoothstep(0.95, 0.7, abs(vFlowUv.y - 0.5) * 2.0);
+      float sparkle = sin(vFlowUv.x * 200.0 - uTime * 8.0) * sin(vFlowUv.y * 80.0 + uTime * 4.0) * 0.5 + 0.5;
+      vec3 waterColor = mix(vec3(0.1, 0.3, 0.4), vec3(0.2, 0.5, 0.7), vFlowUv.y);
+      waterColor += vec3(0.8, 0.9, 1.0) * foam * 0.6;
+      waterColor += vec3(1.0) * sparkle * 0.05;
+      diffuseColor.rgb = waterColor;
+      `
+    );
+    state.flowMaterial = flowMat;
+  };
+
+  const flowMesh = new THREE.Mesh(flowGeo, flowMat);
+  flowMesh.rotation.x = -Math.PI / 2;
+  flowMesh.position.y = -0.35;
+  flowMesh.receiveShadow = true;
+  groups.river.add(flowMesh);
+  state.flowMesh = flowMesh;
+}
+
+function createRiverParticles(curve) {
+  // Foam/rapids particles
+  const particleCount = 400;
+  const particleGeo = new THREE.BufferGeometry();
+  const positions = new Float32Array(particleCount * 3);
+  const velocities = new Float32Array(particleCount * 3);
+  const sizes = new Float32Array(particleCount);
+  const lifetimes = new Float32Array(particleCount);
+  const offsets = new Float32Array(particleCount);
+
+  for (let i = 0; i < particleCount; i++) {
+    const t = Math.random();
+    const pt = curve.getPoint(t);
+    positions[i * 3] = pt.x;
+    positions[i * 3 + 1] = -0.3 + Math.random() * 0.2;
+    positions[i * 3 + 2] = pt.z;
+    // Velocity along curve
+    const tangent = curve.getTangent(t);
+    velocities[i * 3] = tangent.x * (0.5 + Math.random() * 1.5);
+    velocities[i * 3 + 1] = (Math.random() - 0.5) * 0.1;
+    velocities[i * 3 + 2] = tangent.z * (0.5 + Math.random() * 1.5);
+    sizes[i] = 0.08 + Math.random() * 0.15;
+    lifetimes[i] = Math.random() * 10;
+    offsets[i] = Math.random() * Math.PI * 2;
+  }
+
+  particleGeo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+  particleGeo.setAttribute('velocity', new THREE.BufferAttribute(velocities, 3));
+  particleGeo.setAttribute('size', new THREE.BufferAttribute(sizes, 1));
+  particleGeo.setAttribute('lifetime', new THREE.BufferAttribute(lifetimes, 1));
+  particleGeo.setAttribute('offset', new THREE.BufferAttribute(offsets, 1));
+
+  const particleMat = new THREE.PointsMaterial({
+    color: 0xffffff,
+    size: 0.15,
+    transparent: true,
+    opacity: 0.7,
+    sizeAttenuation: true,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending
+  });
+
+  particleMat.onBeforeCompile = (shader) => {
+    shader.uniforms.uTime = { value: 0 };
+    shader.uniforms.uFlowSpeed = { value: CONFIG.riverSpeed };
+    shader.vertexShader = `
+      attribute float size;
+      attribute float lifetime;
+      attribute float offset;
+      attribute vec3 velocity;
+      uniform float uTime;
+      uniform float uFlowSpeed;
+      varying float vAlpha;
+      varying float vSize;
+      void main() {
+        vSize = size;
+        float t = mod(uTime * uFlowSpeed * 0.5 + offset + lifetime, 10.0);
+        vec3 pos = position + velocity * t * uFlowSpeed;
+        vAlpha = 1.0 - smoothstep(0.0, 10.0, t);
+        vec4 mvPosition = modelViewMatrix * vec4(pos, 1.0);
+        gl_PointSize = size * (300.0 / -mvPosition.z);
+        gl_Position = projectionMatrix * mvPosition;
+      }
+    `;
+    shader.fragmentShader = `
+      uniform vec3 diffuse;
+      uniform float opacity;
+      varying float vAlpha;
+      varying float vSize;
+      void main() {
+        float r = length(gl_PointCoord - 0.5);
+        float alpha = smoothstep(0.5, 0.0, r) * vAlpha * opacity;
+        gl_FragColor = vec4(diffuse, alpha);
+      }
+    `;
+  };
+
+  const particles = new THREE.Points(particleGeo, particleMat);
+  particles.renderOrder = 10;
+  groups.river.add(particles);
+  state.riverParticles = particles;
+}
+
+// ─── 4. Circular Glass House (Enlarged, 6 Rooms) ──────────────────────────
+async function createCircularGlassHouse() {
+  const houseGroup = groups.house;
+  const interiorGroup = groups.interior;
+
+  const R = CONFIG.houseRadius;
+  const wallH = CONFIG.wallHeight;
+  const roofH = CONFIG.roofHeight;
+  const numRooms = CONFIG.numRooms;
+
+  // Materials
+  const glassMat = new THREE.MeshPhysicalMaterial({
+    color: 0xffffff,
+    roughness: 0.02,
+    metalness: 0.0,
+    transmission: 0.92,
+    thickness: 0.8,
+    ior: 1.5,
+    envMapIntensity: 1.8,
+    clearcoat: 1.0,
+    clearcoatRoughness: 0.03,
+    side: THREE.DoubleSide,
+    transparent: true,
+    opacity: 0.95
+  });
+
+  const roofGlassMat = new THREE.MeshPhysicalMaterial({
+    color: 0xe8f0f8,
+    roughness: 0.03,
+    metalness: 0.0,
+    transmission: 0.88,
+    thickness: 1.2,
+    ior: 1.5,
+    envMapIntensity: 2.0,
+    clearcoat: 1.0,
+    clearcoatRoughness: 0.02,
+    side: THREE.DoubleSide
+  });
+
+  const concreteMat = new THREE.MeshStandardMaterial({
+    color: 0x8a8a8a,
+    roughness: 0.85,
+    metalness: 0.1
+  });
+
+  const woodMat = new THREE.MeshStandardMaterial({
+    color: 0x8b6f4a,
+    roughness: 0.7,
+    metalness: 0.0
+  });
+
+  const floorMat = new THREE.MeshStandardMaterial({
+    color: 0xd4c4a8,
+    roughness: 0.6,
+    metalness: 0.05
+  });
+
+  const doorFrameMat = new THREE.MeshStandardMaterial({
+    color: 0x5a4a3a,
+    roughness: 0.5,
+    metalness: 0.1
+  });
+
+  const doorGlassMat = new THREE.MeshPhysicalMaterial({
+    color: 0xffffff,
+    roughness: 0.02,
+    metalness: 0.0,
+    transmission: 0.9,
+    thickness: 0.6,
+    ior: 1.5,
+    clearcoat: 1.0,
+    clearcoatRoughness: 0.03,
+    side: THREE.DoubleSide
+  });
+
+  // ─── Base Platform ──────────────────────────────────────────────
+  const baseGeo = new THREE.CylinderGeometry(R + 1.5, R + 2.5, 0.8, 64);
+  const baseMesh = new THREE.Mesh(baseGeo, concreteMat);
+  baseMesh.position.y = 0.4;
+  baseMesh.castShadow = true;
+  baseMesh.receiveShadow = true;
+  houseGroup.add(baseMesh);
+
+  // ─── Floor (circular, with room divisions) ──────────────────────
+  const floorGeo = new THREE.CircleGeometry(R, 64);
+  floorGeo.rotateX(-Math.PI / 2);
+  const floorMesh = new THREE.Mesh(floorGeo, floorMat);
+  floorMesh.position.y = 0.81;
+  floorMesh.receiveShadow = true;
+  houseGroup.add(floorMesh);
+
+  // Room divider lines (subtle)
+  for (let i = 0; i < numRooms; i++) {
+    const angle = (i / numRooms) * Math.PI * 2;
+    const dividerGeo = new THREE.PlaneGeometry(0.08, R * 0.95);
+    dividerGeo.rotateX(-Math.PI / 2);
+    dividerGeo.translate(0, 0.82, 0);
+    dividerGeo.rotateZ(angle);
+    const dividerMat = new THREE.MeshStandardMaterial({
+      color: 0x8b7a5a,
+      roughness: 0.8,
+      transparent: true,
+      opacity: 0.4,
+      side: THREE.DoubleSide
+    });
+    const divider = new THREE.Mesh(dividerGeo, dividerMat);
+    houseGroup.add(divider);
+  }
+
+  // ─── Outer Glass Walls (Circular) ───────────────────────────────
+  const wallSegments = 64;
+  const wallGeo = new THREE.BufferGeometry();
+  const wallPositions = [];
+  const wallUvs = [];
+  const wallIndices = [];
+  const wallNormals = [];
+
+  for (let i = 0; i <= wallSegments; i++) {
+    const angle = (i / wallSegments) * Math.PI * 2;
+    const nextAngle = ((i + 1) % wallSegments) * Math.PI * 2;
+    const x1 = Math.cos(angle) * R;
+    const z1 = Math.sin(angle) * R;
+    const x2 = Math.cos(nextAngle) * R;
+    const z2 = Math.sin(nextAngle) * R;
+
+    // Bottom vertices
+    wallPositions.push(x1, 0.8, z1, x2, 0.8, z2);
+    // Top vertices
+    wallPositions.push(x1, wallH, z1, x2, wallH, z2);
+
+    // UVs
+    wallUvs.push(i / wallSegments, 0, i / wallSegments, 1, (i + 1) / wallSegments, 0, (i + 1) / wallSegments, 1);
+  }
+
+  for (let i = 0; i < wallSegments; i++) {
+    const base = i * 4;
+    // Two triangles per quad
+    wallIndices.push(base, base + 2, base + 1, base + 1, base + 2, base + 3);
+  }
+
+  wallGeo.setAttribute('position', new THREE.Float32BufferAttribute(wallPositions, 3));
+  wallGeo.setAttribute('uv', new THREE.Float32BufferAttribute(wallUvs, 2));
+  wallGeo.setIndex(wallIndices);
+  wallGeo.computeVertexNormals();
+
+  const wallMesh = new THREE.Mesh(wallGeo, glassMat);
+  wallMesh.castShadow = true;
+  wallMesh.receiveShadow = true;
+  groups.roof.add(wallMesh); // Part of roof group for toggling
+  state.wallMesh = wallMesh;
+
+  // ─── Room Divider Walls (Glass, floor to ceiling) ───────────────
+  const roomWallGeo = new THREE.PlaneGeometry(R * 0.95, wallH);
+  for (let i = 0; i < numRooms; i++) {
+    const angle = (i / numRooms) * Math.PI * 2 + Math.PI / numRooms; // Centered in room
+    const wall = new THREE.Mesh(roomWallGeo, glassMat);
+    wall.position.set(Math.cos(angle) * R * 0.02, wallH * 0.5 + 0.8, Math.sin(angle) * R * 0.02);
+    wall.rotation.y = angle;
+    wall.castShadow = true;
+    wall.receiveShadow = true;
+    interiorGroup.add(wall);
+    state[`roomWall${i}`] = wall;
+  }
+
+  // ─── Doors (One per room, on outer wall) ────────────────────────
+  const doorWidth = 1.6;
+  const doorHeight = 2.4;
+  const doorDepth = 0.15;
+
+  for (let i = 0; i < numRooms; i++) {
+    const angle = (i / numRooms) * Math.PI * 2;
+    const doorGroup = new THREE.Group();
+
+    // Door frame
+    const frameGeo = new THREE.BoxGeometry(doorWidth + 0.1, doorHeight + 0.05, doorDepth);
+    const frame = new THREE.Mesh(frameGeo, doorFrameMat);
+    frame.position.y = doorHeight * 0.5 + 0.8;
+    frame.castShadow = true;
+    doorGroup.add(frame);
+
+    // Door glass
+    const doorGeo = new THREE.PlaneGeometry(doorWidth - 0.1, doorHeight - 0.05);
+    const door = new THREE.Mesh(doorGeo, doorGlassMat);
+    door.position.set(0, doorHeight * 0.5 + 0.8, doorDepth * 0.5 + 0.01);
+    door.castShadow = true;
+    door.receiveShadow = true;
+    doorGroup.add(door);
+
+    // Position on outer wall
+    doorGroup.position.set(Math.cos(angle) * (R + 0.02), 0, Math.sin(angle) * (R + 0.02));
+    doorGroup.rotation.y = angle + Math.PI; // Face inward
+    houseGroup.add(doorGroup);
+    state[`door${i}`] = doorGroup;
+  }
+
+  // ─── Roof (Sloped conical glass ring) ───────────────────────────
+  const roofGeo = new THREE.ConeGeometry(R + 0.5, roofH, 64, 4, true); // open bottom
+  roofGeo.translate(0, wallH + roofH * 0.5 + 0.8, 0);
+  const roofMesh = new THREE.Mesh(roofGeo, roofGlassMat);
+  roofMesh.castShadow = true;
+  roofMesh.receiveShadow = true;
+  groups.roof.add(roofMesh);
+  state.roofMesh = roofMesh;
+
+  // Roof support ring (wood)
+  const ringGeo = new THREE.TorusGeometry(R + 0.3, 0.12, 8, 64);
+  ringGeo.rotateX(Math.PI / 2);
+  ringGeo.translate(0, wallH + 0.8, 0);
+  const ringMesh = new THREE.Mesh(ringGeo, woodMat);
+  ringMesh.castShadow = true;
+  groups.roof.add(ringMesh);
+
+  // ─── Central Skylight (removed tree, now open to sky) ───────────
+  const skylightGeo = new THREE.CylinderGeometry(R * 0.25, R * 0.3, 0.3, 32);
+  skylightGeo.translate(0, wallH + roofH + 0.95, 0);
+  const skylightMesh = new THREE.Mesh(skylightGeo, new THREE.MeshPhysicalMaterial({
+    color: 0xffffff,
+    roughness: 0.01,
+    metalness: 0.0,
+    transmission: 0.98,
+    thickness: 0.5,
+    ior: 1.5,
+    clearcoat: 1.0,
+    clearcoatRoughness: 0.01,
+    side: THREE.DoubleSide
+  }));
+  skylightMesh.castShadow = true;
+  groups.roof.add(skylightMesh);
+  state.skylightMesh = skylightMesh;
+
+  // ─── Interior Furnishings per Room ──────────────────────────────
+  createRoomInteriors(interiorGroup, R, wallH, numRooms);
+
+  // ─── Walkway around house ───────────────────────────────────────
+  const walkwayGeo = new THREE.RingGeometry(R + 2.5, R + 4.5, 64);
+  walkwayGeo.rotateX(-Math.PI / 2);
+  const walkwayMesh = new THREE.Mesh(walkwayGeo, new THREE.MeshStandardMaterial({
+    color: 0xa89a7a,
+    roughness: 0.8,
+    metalness: 0.0
+  }));
+  walkwayMesh.position.y = 0.85;
+  walkwayMesh.receiveShadow = true;
+  houseGroup.add(walkwayMesh);
+
+  // ─── Planters around exterior ───────────────────────────────────
+  createExteriorPlanters(houseGroup, R);
+}
+
+function createRoomInteriors(interiorGroup, R, wallH, numRooms) {
+  const furnitureMat = new THREE.MeshStandardMaterial({ color: 0x4a4038, roughness: 0.7, metalness: 0.1 });
+  const fabricMat = new THREE.MeshStandardMaterial({ color: 0xe8dcc8, roughness: 0.85, metalness: 0.0 });
+  const accentMat = new THREE.MeshStandardMaterial({ color: 0x8b6f4a, roughness: 0.6, metalness: 0.05 });
+  const plantMat = new THREE.MeshStandardMaterial({ color: 0x3d5a38, roughness: 0.9, metalness: 0.0 });
+
+  for (let i = 0; i < numRooms; i++) {
+    const angle = (i / numRooms) * Math.PI * 2;
+    const roomCenter = new THREE.Vector3(Math.cos(angle) * R * 0.55, 0, Math.sin(angle) * R * 0.55);
+    const roomAngle = angle;
+
+    const roomGroup = new THREE.Group();
+
+    // Bed platform
+    const bedGeo = new THREE.BoxGeometry(2.4, 0.4, 1.8);
+    const bed = new THREE.Mesh(bedGeo, furnitureMat);
+    bed.position.set(0, 0.2, -R * 0.22);
+    bed.castShadow = true;
+    roomGroup.add(bed);
+
+    // Mattress
+    const mattressGeo = new THREE.BoxGeometry(2.3, 0.25, 1.7);
+    const mattress = new THREE.Mesh(mattressGeo, fabricMat);
+    mattress.position.set(0, 0.55, -R * 0.22);
+    roomGroup.add(mattress);
+
+    // Nightstands
+    for (let side = -1; side <= 1; side += 2) {
+      const nsGeo = new THREE.BoxGeometry(0.5, 0.6, 0.5);
+      const ns = new THREE.Mesh(nsGeo, furnitureMat);
+      ns.position.set(side * 1.3, 0.3, -R * 0.22 - 0.7);
+      ns.castShadow = true;
+      roomGroup.add(ns);
+    }
+
+    // Seating area near window
+    const chairGeo = new THREE.BoxGeometry(0.7, 0.8, 0.7);
+    for (let c = 0; c < 2; c++) {
+      const chair = new THREE.Mesh(chairGeo, accentMat);
+      chair.position.set((c - 0.5) * 1.0, 0.4, R * 0.25);
+      chair.castShadow = true;
+      roomGroup.add(chair);
+    }
+
+    // Side table
+    const tableGeo = new THREE.CylinderGeometry(0.4, 0.4, 0.45, 16);
+    const table = new THREE.Mesh(tableGeo, furnitureMat);
+    table.position.set(0, 0.225, R * 0.25);
+    table.castShadow = true;
+    roomGroup.add(table);
+
+    // Indoor plants
+    for (let p = 0; p < 3; p++) {
+      const plantH = 1.0 + Math.random() * 1.2;
+      const plantGeo = new THREE.ConeGeometry(0.25, plantH, 6);
+      plantGeo.translate(0, plantH * 0.5, 0);
+      const plant = new THREE.Mesh(plantGeo, plantMat);
+      plant.position.set(
+        (Math.random() - 0.5) * 2.5,
+        0,
+        (Math.random() - 0.5) * 1.5 + R * 0.15
+      );
+      plant.castShadow = true;
+      roomGroup.add(plant);
+    }
+
+    // Rotate room to face outward
+    roomGroup.rotation.y = roomAngle + Math.PI;
+    roomGroup.position.copy(roomCenter);
+    interiorGroup.add(roomGroup);
+    state[`roomInterior${i}`] = roomGroup;
+  }
+}
+
+function createExteriorPlanters(houseGroup, R) {
+  const planterMat = new THREE.MeshStandardMaterial({ color: 0x7a6a5a, roughness: 0.8, metalness: 0.1 });
+  const soilMat = new THREE.MeshStandardMaterial({ color: 0x3d2a1a, roughness: 1.0, metalness: 0.0 });
+  const plantMat = new THREE.MeshStandardMaterial({ color: 0x2d5a28, roughness: 0.9, metalness: 0.0 });
+
+  for (let i = 0; i < 16; i++) {
+    const angle = (i / 16) * Math.PI * 2;
+    const planterGroup = new THREE.Group();
+
+    const planterGeo = new THREE.BoxGeometry(1.2, 0.6, 1.2);
+    planterGeo.translate(0, 0.3, 0);
+    const planter = new THREE.Mesh(planterGeo, planterMat);
+    planter.castShadow = true;
+    planterGroup.add(planter);
+
+    const soilGeo = new THREE.BoxGeometry(1.1, 0.2, 1.1);
+    soilGeo.translate(0, 0.65, 0);
+    const soil = new THREE.Mesh(soilGeo, soilMat);
+    planterGroup.add(soil);
+
+    // Plants in planter
+    for (let p = 0; p < 3; p++) {
+      const h = 0.8 + Math.random() * 1.0;
+      const pg = new THREE.ConeGeometry(0.15 + Math.random() * 0.1, h, 6);
+      pg.translate(0, h * 0.5 + 0.7, 0);
+      const plant = new THREE.Mesh(pg, plantMat);
+      plant.position.set((Math.random() - 0.5) * 0.8, 0, (Math.random() - 0.5) * 0.8);
+      plant.castShadow = true;
+      planterGroup.add(plant);
+    }
+
+    planterGroup.position.set(Math.cos(angle) * (R + 3.5), 0.85, Math.sin(angle) * (R + 3.5));
+    planterGroup.rotation.y = angle;
+    houseGroup.add(planterGroup);
+  }
+}
+
+// ─── 5. Living Nature (Flowers, Trees, Grass) ─────────────────────────────
+function createLivingNature() {
+  const flowerGroup = groups.flowers;
+  const envGroup = groups.environment;
+
+  // ─── Grass Field (Instanced) ─────────────────────────────────────
+  createGrassField(envGroup);
+
+  // ─── Flower Meadows ──────────────────────────────────────────────
+  createFlowerMeadows(flowerGroup);
+
+  // ─── Trees (Large, around perimeter) ─────────────────────────────
+  createTrees(envGroup);
+
+  // ─── Shrubs and Bushes ───────────────────────────────────────────
+  createShrubs(envGroup);
+
+  // ─── Floating pollen/dust particles ──────────────────────────────
+  createAtmosphericParticles();
+}
+
+function createGrassField(envGroup) {
+  const grassCount = 15000;
+  const grassGeo = new THREE.BufferGeometry();
+  const positions = new Float32Array(grassCount * 3 * 4); // 4 vertices per blade (2 triangles)
+  const uvs = new Float32Array(grassCount * 2 * 4);
+  const indices = new Uint16Array(grassCount * 6);
+  const colors = new Float32Array(grassCount * 3 * 4);
+  const blades = new Float32Array(grassCount * 4); // blade ID per vertex
+
+  let vi = 0, ui = 0, ii = 0, ci = 0, bi = 0;
+  for (let i = 0; i < grassCount; i++) {
+    // Distribute in ring around house, avoiding river
+    let x, z, attempts = 0;
+    do {
+      const angle = Math.random() * Math.PI * 2;
+      const dist = CONFIG.houseRadius + 6 + Math.random() * (CONFIG.mountainDistance - CONFIG.houseRadius - 30);
+      x = Math.cos(angle) * dist;
+      z = Math.sin(angle) * dist;
+      attempts++;
+    } while (attempts < 10 && isNearRiver(x, z));
+
+    const bladeH = 0.15 + Math.random() * 0.25;
+    const bladeW = 0.02 + Math.random() * 0.015;
+    const lean = (Math.random() - 0.5) * 0.3;
+    const phase = Math.random() * Math.PI * 2;
+    const hue = 0.3 + (Math.random() - 0.5) * 0.08; // Green variations
+
+    // Base color (HSL to RGB)
+    const h = hue, s = 0.4 + Math.random() * 0.2, l = 0.25 + Math.random() * 0.15;
+    const rgb = hslToRgb(h, s, l);
+
+    // 4 vertices for a blade (2 triangles forming a cross)
+    for (let v = 0; v < 4; v++) {
+      const isTop = v >= 2;
+      const side = v % 2 === 0 ? -1 : 1;
+      const y = isTop ? bladeH : 0;
+      const xOff = side * bladeW * (isTop ? 0.3 : 1.0) + lean * (isTop ? 1.0 : 0.0);
+
+      positions[vi++] = x + xOff;
+      positions[vi++] = y + 0.85;
+      positions[vi++] = z;
+
+      uvs[ui++] = v % 2;
+      uvs[ui++] = isTop ? 1 : 0;
+
+      colors[ci++] = rgb[0];
+      colors[ci++] = rgb[1];
+      colors[ci++] = rgb[2];
+
+      blades[bi++] = i;
+    }
+
+    indices[ii++] = i * 4;
+    indices[ii++] = i * 4 + 2;
+    indices[ii++] = i * 4 + 1;
+    indices[ii++] = i * 4 + 1;
+    indices[ii++] = i * 4 + 2;
+    indices[ii++] = i * 4 + 3;
+  }
+
+  grassGeo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+  grassGeo.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
+  grassGeo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+  grassGeo.setAttribute('bladeId', new THREE.BufferAttribute(blades, 1));
+  grassGeo.setIndex(new THREE.BufferAttribute(indices, 1));
+
+  const grassMat = new THREE.MeshStandardMaterial({
+    color: 0x4a6b3a,
+    roughness: 0.95,
+    metalness: 0.0,
+    vertexColors: true,
+    transparent: true,
+    alphaTest: 0.3,
+    side: THREE.DoubleSide
+  });
+
+  grassMat.onBeforeCompile = (shader) => {
+    shader.uniforms.uTime = { value: 0 };
+    shader.uniforms.uWindStrength = { value: CONFIG.windStrength };
+    shader.uniforms.uWindDirection = { value: new THREE.Vector2(1, 0) };
+    shader.vertexShader = `
+      attribute float bladeId;
+      uniform float uTime;
+      uniform float uWindStrength;
+      uniform vec2 uWindDirection;
+      varying float vBladeId;
+      varying vec2 vUv;
+      #include <common>
+      #include <fog_pars_vertex>
+      float hash(float n) { return fract(sin(n * 127.1) * 43758.5453); }
+      float noise(vec2 p) {
+        vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+        return mix(mix(hash(i.x + i.y * 57.0), hash(i.x + 1.0 + i.y * 57.0), f.x),
+                   mix(hash(i.x + (i.y + 1.0) * 57.0), hash(i.x + 1.0 + (i.y + 1.0) * 57.0), f.x), f.y);
+      }
+      float fbm(vec2 p) {
+        float v = 0.0, a = 0.5;
+        for(int i=0;i<4;i++) { v += a * noise(p); p *= 2.0; a *= 0.5; }
+        return v;
+      }
+      void main() {
+        vUv = uv;
+        vBladeId = bladeId;
+        vec3 pos = position;
+        float wind = fbm(vec2(bladeId * 0.1, uTime * 0.5)) * uWindStrength;
+        float bend = vUv.y * wind * (0.5 + 0.5 * sin(uTime * 2.0 + bladeId * 0.5));
+        pos.x += bend * uWindDirection.x;
+        pos.z += bend * uWindDirection.y;
+        vec4 mvPosition = modelViewMatrix * vec4(pos, 1.0);
+        gl_Position = projectionMatrix * mvPosition;
+        #include <fog_vertex>
+      }
+    `;
+    shader.fragmentShader = `
+      uniform vec3 diffuse;
+      uniform float opacity;
+      varying vec2 vUv;
+      varying float vBladeId;
+      #include <fog_pars_fragment>
+      void main() {
+        float alpha = smoothstep(0.0, 0.1, vUv.y) * smoothstep(1.0, 0.9, vUv.y);
+        if (alpha < 0.05) discard;
+        gl_FragColor = vec4(diffuse, alpha * opacity);
+        #include <fog_fragment>
+      }
+    `;
+    state.grassMaterial = grassMat;
+  };
+
+  const grassMesh = new THREE.Mesh(grassGeo, grassMat);
+  grassMesh.frustumCulled = false; // Large instanced-like mesh
+  grassMesh.castShadow = true;
+  grassMesh.receiveShadow = true;
+  envGroup.add(grassMesh);
+  state.grassMesh = grassMesh;
+}
+
+function createFlowerMeadows(flowerGroup) {
+  const flowerTypes = [
+    { color: 0xff6b9d, petals: 5, size: 0.12, name: 'pink' },
+    { color: 0xffd93d, petals: 5, size: 0.1, name: 'yellow' },
+    { color: 0xffffff, petals: 4, size: 0.08, name: 'white' },
+    { color: 0xbb86fc, petals: 5, size: 0.11, name: 'purple' },
+    { color: 0xff8c42, petals: 4, size: 0.09, name: 'orange' },
+    { color: 0x00d4aa, petals: 5, size: 0.1, name: 'mint' }
+  ];
+
+  const meadowCount = 12;
+  const flowersPerMeadow = 200;
+
+  for (let m = 0; m < meadowCount; m++) {
+    const angle = (m / meadowCount) * Math.PI * 2 + Math.random() * 0.3;
+    const dist = CONFIG.houseRadius + 15 + Math.random() * (CONFIG.mountainDistance - CONFIG.houseRadius - 40);
+    const centerX = Math.cos(angle) * dist;
+    const centerZ = Math.sin(angle) * dist;
+
+    const type = flowerTypes[Math.floor(Math.random() * flowerTypes.length)];
+    const flowerGeo = new THREE.BufferGeometry();
+    const positions = new Float32Array(flowersPerMeadow * 6 * 3); // 6 petals * 3 verts
+    const colors = new Float32Array(flowersPerMeadow * 6 * 3);
+    const uvs = new Float32Array(flowersPerMeadow * 6 * 2);
+    const indices = new Uint16Array(flowersPerMeadow * 6 * 3);
+    const flowerIds = new Float32Array(flowersPerMeadow * 6);
+
+    let vi = 0, ci = 0, ui = 0, ii = 0, fi = 0;
+
+    for (let f = 0; f < flowersPerMeadow; f++) {
+      const fx = centerX + (Math.random() - 0.5) * 25;
+      const fz = centerZ + (Math.random() - 0.5) * 25;
+
+      // Skip if too close to river
+      if (isNearRiver(fx, fz)) continue;
+
+      const stemH = 0.25 + Math.random() * 0.15;
+      const petalSize = type.size * (0.8 + Math.random() * 0.4);
+      const phase = Math.random() * Math.PI * 2;
+
+      // Convert color to RGB
+      const col = new THREE.Color(type.color);
+      const r = col.r * (0.9 + Math.random() * 0.2);
+      const g = col.g * (0.9 + Math.random() * 0.2);
+      const b = col.b * (0.9 + Math.random() * 0.2);
+
+      // Create flower as 6 quads (petals) facing up
+      for (let p = 0; p < 6; p++) {
+        const petalAngle = (p / 6) * Math.PI * 2;
+        const px = Math.cos(petalAngle) * petalSize * 0.5;
+        const pz = Math.sin(petalAngle) * petalSize * 0.5;
+
+        // 4 vertices for petal quad
+        positions[vi++] = fx + px - Math.sin(petalAngle) * petalSize * 0.3; positions[vi++] = stemH; positions[vi++] = fz + pz + Math.cos(petalAngle) * petalSize * 0.3;
+        positions[vi++] = fx + px + Math.sin(petalAngle) * petalSize * 0.3; positions[vi++] = stemH; positions[vi++] = fz + pz - Math.cos(petalAngle) * petalSize * 0.3;
+        positions[vi++] = fx; positions[vi++] = stemH + 0.02; positions[vi++] = fz;
+        positions[vi++] = fx; positions[vi++] = stemH + 0.02; positions[vi++] = fz;
+
+        for (let v = 0; v < 4; v++) {
+          colors[ci++] = r; colors[ci++] = g; colors[ci++] = b;
+          uvs[ui++] = v % 2; uvs[ui++] = Math.floor(v / 2);
+          flowerIds[fi++] = f;
+        }
+
+        const base = f * 6 + p;
+        indices[ii++] = base * 4; indices[ii++] = base * 4 + 2; indices[ii++] = base * 4 + 1;
+        indices[ii++] = base * 4 + 1; indices[ii++] = base * 4 + 2; indices[ii++] = base * 4 + 3;
+      }
+    }
+
+    flowerGeo.setAttribute('position', new THREE.BufferAttribute(positions.slice(0, vi), 3));
+    flowerGeo.setAttribute('color', new THREE.BufferAttribute(colors.slice(0, ci), 3));
+    flowerGeo.setAttribute('uv', new THREE.BufferAttribute(uvs.slice(0, ui), 2));
+    flowerGeo.setAttribute('flowerId', new THREE.BufferAttribute(flowerIds.slice(0, fi), 1));
+    flowerGeo.setIndex(new THREE.BufferAttribute(indices.slice(0, ii), 1));
+
+    const flowerMat = new THREE.MeshStandardMaterial({
+      color: type.color,
+      roughness: 0.8,
+      metalness: 0.0,
+      vertexColors: true,
+      transparent: true,
+      side: THREE.DoubleSide,
+      alphaTest: 0.1
+    });
+
+    flowerMat.onBeforeCompile = (shader) => {
+      shader.uniforms.uTime = { value: 0 };
+      shader.uniforms.uWindStrength = { value: CONFIG.windStrength };
+      shader.vertexShader = `
+        attribute float flowerId;
+        uniform float uTime;
+        uniform float uWindStrength;
+        varying float vFlowerId;
+        #include <common>
+        float hash(float n) { return fract(sin(n * 127.1) * 43758.5453); }
+        void main() {
+          vFlowerId = flowerId;
+          vec3 pos = position;
+          float sway = sin(uTime * 1.5 + flowerId * 0.8) * uWindStrength * 0.03;
+          pos.x += sway;
+          pos.z += sway * 0.5;
+          pos.y += abs(sway) * 0.1;
+          vec4 mvPosition = modelViewMatrix * vec4(pos, 1.0);
+          gl_Position = projectionMatrix * mvPosition;
+        }
+      `;
+    };
+
+    const flowerMesh = new THREE.Mesh(flowerGeo, flowerMat);
+    flowerMesh.frustumCulled = false;
+    flowerMesh.castShadow = true;
+    flowerGroup.add(flowerMesh);
+    state[`flowerMeadow${m}`] = { mesh: flowerMesh, material: flowerMat, type };
+  }
+}
+
+function createTrees(envGroup) {
+  // Large trees around the perimeter
+  const treeCount = 80;
+  const trunkGeo = new THREE.CylinderGeometry(0.3, 0.6, 8, 8, 1, false);
+  trunkGeo.translate(0, 4, 0);
+  const leafGeo = new THREE.SphereGeometry(1, 12, 10);
+  leafGeo.scale(4, 3, 4);
+  leafGeo.translate(0, 10, 0);
+
+  const trunkMat = new THREE.MeshStandardMaterial({ color: 0x4a3728, roughness: 0.95, metalness: 0.0, flatShading: true });
+  const leafMat = new THREE.MeshStandardMaterial({ color: 0x2d5a28, roughness: 0.9, metalness: 0.0, flatShading: true, vertexColors: true });
+
+  const treeMesh = new THREE.InstancedMesh(new THREE.BufferGeometry(), new THREE.MeshStandardMaterial(), treeCount);
+  // Combine trunk and leaves into one instanced mesh using multi-draw? Simpler: two instanced meshes
+  const trunkMesh = new THREE.InstancedMesh(trunkGeo, trunkMat, treeCount);
+  const leafMesh = new THREE.InstancedMesh(leafGeo, leafMat, treeCount);
+
+  for (let i = 0; i < treeCount; i++) {
+    const angle = (i / treeCount) * Math.PI * 2 + (Math.random() - 0.5) * 0.5;
+    const dist = CONFIG.mountainDistance * 0.5 + Math.random() * (CONFIG.mountainDistance * 0.4);
+    const x = Math.cos(angle) * dist;
+    const z = Math.sin(angle) * dist;
+
+    // Skip river
+    if (isNearRiver(x, z)) continue;
+
+    const scale = 0.7 + Math.random() * 0.6;
+    dummy.position.set(x, 0, z);
+    dummy.scale.setScalar(scale);
+    dummy.rotation.y = Math.random() * Math.PI * 2;
+    dummy.updateMatrix();
+    trunkMesh.setMatrixAt(i, dummy.matrix);
+    leafMesh.setMatrixAt(i, dummy.matrix);
+  }
+  trunkMesh.instanceMatrix.needsUpdate = true;
+  leafMesh.instanceMatrix.needsUpdate = true;
+  trunkMesh.castShadow = true;
+  leafMesh.castShadow = true;
+  trunkMesh.receiveShadow = true;
+  leafMesh.receiveShadow = true;
+  envGroup.add(trunkMesh);
+  envGroup.add(leafMesh);
+  state.trunkMesh = trunkMesh;
+  state.leafMesh = leafMesh;
+
+  // Add vertex colors to leaves for variation
+  const leafPos = leafGeo.attributes.position;
+  const leafColors = new Float32Array(leafPos.count * 3);
+  for (let i = 0; i < leafPos.count; i++) {
+    const y = leafPos.getY(i);
+    const h = (y - 7) / 6; // 0 to 1
+    leafColors[i * 3] = 0.15 + 0.1 * (1 - h) + (Math.random() - 0.5) * 0.05;
+    leafColors[i * 3 + 1] = 0.3 + 0.15 * (1 - h) + (Math.random() - 0.5) * 0.05;
+    leafColors[i * 3 + 2] = 0.12 + 0.08 * (1 - h) + (Math.random() - 0.5) * 0.05;
+  }
+  leafGeo.setAttribute('color', new THREE.Float32BufferAttribute(leafColors, 3));
+}
+
+function createShrubs(envGroup) {
+  const shrubCount = 300;
+  const shrubGeo = new THREE.SphereGeometry(1, 8, 6);
+  shrubGeo.scale(1.2, 0.7, 1.2);
+  const shrubMat = new THREE.MeshStandardMaterial({
+    color: 0x3a5a30,
+    roughness: 0.95,
+    metalness: 0.0,
+    flatShading: true,
+    vertexColors: true
+  });
+  const shrubMesh = new THREE.InstancedMesh(shrubGeo, shrubMat, shrubCount);
+
+  const shrubPos = shrubGeo.attributes.position;
+  const shrubColors = new Float32Array(shrubPos.count * 3);
+  for (let i = 0; i < shrubPos.count; i++) {
+    const y = shrubPos.getY(i);
+    const h = (y + 0.7) / 1.4;
+    shrubColors[i * 3] = 0.2 + 0.1 * h + (Math.random() - 0.5) * 0.04;
+    shrubColors[i * 3 + 1] = 0.35 + 0.1 * h + (Math.random() - 0.5) * 0.04;
+    shrubColors[i * 3 + 2] = 0.15 + 0.05 * h + (Math.random() - 0.5) * 0.04;
+  }
+  shrubGeo.setAttribute('color', new THREE.Float32BufferAttribute(shrubColors, 3));
+
+  for (let i = 0; i < shrubCount; i++) {
+    let x, z, attempts = 0;
+    do {
+      const angle = Math.random() * Math.PI * 2;
+      const dist = CONFIG.houseRadius + 8 + Math.random() * (CONFIG.mountainDistance - CONFIG.houseRadius - 30);
+      x = Math.cos(angle) * dist;
+      z = Math.sin(angle) * dist;
+      attempts++;
+    } while (attempts < 10 && isNearRiver(x, z));
+
+    const scale = 0.8 + Math.random() * 1.2;
+    dummy.position.set(x, 0, z);
+    dummy.scale.set(scale, scale * 0.7, scale);
+    dummy.rotation.y = Math.random() * Math.PI * 2;
+    dummy.updateMatrix();
+    shrubMesh.setMatrixAt(i, dummy.matrix);
+  }
+  shrubMesh.instanceMatrix.needsUpdate = true;
+  shrubMesh.castShadow = true;
+  shrubMesh.receiveShadow = true;
+  envGroup.add(shrubMesh);
+  state.shrubMesh = shrubMesh;
+}
+
+function createAtmosphericParticles() {
+  // Pollen, dust motes, fireflies
+  const particleCount = 800;
+  const geo = new THREE.BufferGeometry();
+  const positions = new Float32Array(particleCount * 3);
+  const velocities = new Float32Array(particleCount * 3);
+  const sizes = new Float32Array(particleCount);
+  const colors = new Float32Array(particleCount * 3);
+  const phases = new Float32Array(particleCount);
+  const types = new Float32Array(particleCount); // 0=pollen, 1=firefly, 2=dust
+
+  for (let i = 0; i < particleCount; i++) {
+    const angle = Math.random() * Math.PI * 2;
+    const dist = CONFIG.houseRadius + 10 + Math.random() * (CONFIG.mountainDistance - CONFIG.houseRadius - 20);
+    const h = Math.random() * 30;
+
+    positions[i * 3] = Math.cos(angle) * dist;
+    positions[i * 3 + 1] = h;
+    positions[i * 3 + 2] = Math.sin(angle) * dist;
+
+    velocities[i * 3] = (Math.random() - 0.5) * 0.05;
+    velocities[i * 3 + 1] = (Math.random() - 0.5) * 0.02;
+    velocities[i * 3 + 2] = (Math.random() - 0.5) * 0.05;
+
+    sizes[i] = 0.03 + Math.random() * 0.08;
+
+    const t = Math.random();
+    if (t < 0.4) { // Pollen
+      colors[i * 3] = 1.0; colors[i * 3 + 1] = 0.9; colors[i * 3 + 2] = 0.4;
+      types[i] = 0;
+    } else if (t < 0.6) { // Firefly
+      colors[i * 3] = 0.6; colors[i * 3 + 1] = 1.0; colors[i * 3 + 2] = 0.3;
+      types[i] = 1;
+    } else { // Dust
+      colors[i * 3] = 0.9; colors[i * 3 + 1] = 0.85; colors[i * 3 + 2] = 0.7;
+      types[i] = 2;
+    }
+    phases[i] = Math.random() * Math.PI * 2;
+  }
+
+  geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+  geo.setAttribute('velocity', new THREE.BufferAttribute(velocities, 3));
+  geo.setAttribute('size', new THREE.BufferAttribute(sizes, 1));
+  geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+  geo.setAttribute('phase', new THREE.BufferAttribute(phases, 1));
+  geo.setAttribute('type', new THREE.BufferAttribute(types, 1));
+
+  const mat = new THREE.PointsMaterial({
+    size: 0.1,
+    vertexColors: true,
+    transparent: true,
+    opacity: 0.6,
+    sizeAttenuation: true,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending
+  });
+
+  mat.onBeforeCompile = (shader) => {
+    shader.uniforms.uTime = { value: 0 };
+    shader.vertexShader = `
+      attribute float size;
+      attribute float phase;
+      attribute float type;
+      uniform float uTime;
+      varying float vType;
+      varying float vPhase;
+      void main() {
+        vType = type;
+        vPhase = phase;
+        vec3 pos = position;
+        if (type < 0.5) { // Pollen - drift
+          pos.x += sin(uTime * 0.3 + phase) * 2.0;
+          pos.z += cos(uTime * 0.3 + phase * 1.3) * 2.0;
+          pos.y += sin(uTime * 0.5 + phase) * 0.5;
+        } else if (type < 1.5) { // Firefly - pulse
+          float pulse = sin(uTime * 4.0 + phase * 10.0) * 0.5 + 0.5;
+          pos.y += pulse * 0.5;
+        } else { // Dust - slow swirl
+          pos.x += sin(uTime * 0.15 + phase) * 3.0;
+          pos.z += cos(uTime * 0.15 + phase * 1.7) * 3.0;
+        }
+        vec4 mvPosition = modelViewMatrix * vec4(pos, 1.0);
+        gl_PointSize = size * (200.0 / -mvPosition.z);
+        gl_Position = projectionMatrix * mvPosition;
+      }
+    `;
+    shader.fragmentShader = `
+      uniform vec3 diffuse;
+      uniform float opacity;
+      varying float vType;
+      varying float vPhase;
+      void main() {
+        float r = length(gl_PointCoord - 0.5);
+        float alpha = smoothstep(0.5, 0.0, r);
+        if (vType < 1.5) { // Firefly glow
+          alpha *= 0.5 + 0.5 * sin(vPhase + 0.0); // pulse handled in vertex
+        }
+        gl_FragColor = vec4(diffuse, alpha * opacity);
+      }
+    `;
+    state.atmoMaterial = mat;
+  };
+
+  const particles = new THREE.Points(geo, mat);
+  particles.renderOrder = 5;
+  scene.add(particles);
+  state.atmoParticles = particles;
+}
+
+// ─── 6. Wildlife (Animals with AI) ────────────────────────────────────────
+function createWildlife() {
+  const wildlifeGroup = groups.wildlife;
+
+  // Animal types
+  const animalTypes = [
+    { name: 'deer', count: 8, color: 0x8b7355, size: 1.2, speed: 2.5, herd: true },
+    { name: 'rabbit', count: 12, color: 0xc9b896, size: 0.35, speed: 4.0, herd: false },
+    { name: 'fox', count: 3, color: 0xd2691e, size: 0.7, speed: 3.5, herd: false },
+    { name: 'bird', count: 15, color: 0x4a4a4a, size: 0.25, speed: 8.0, herd: true, fly: true },
+    { name: 'butterfly', count: 20, color: 0xff6b9d, size: 0.15, speed: 2.0, herd: false, fly: true },
+    { name: 'frog', count: 8, color: 0x3d7a38, size: 0.2, speed: 1.5, herd: false, water: true },
+    { name: 'fish', count: 30, color: 0x88aaff, size: 0.3, speed: 3.0, herd: true, water: true }
+  ];
+
+  state.animals = [];
+
+  animalTypes.forEach(type => {
+    for (let i = 0; i < type.count; i++) {
+      const animal = createAnimal(type);
+      state.animals.push(animal);
+      wildlifeGroup.add(animal.mesh);
+    }
+  });
+
+  // Update wildlife count based on slider
+  updateWildlifeCount();
+}
+
+function createAnimal(type) {
+  let mesh;
+  const isFlying = type.fly;
+  const isWater = type.water;
+
+  if (type.name === 'bird') {
+    // Bird: two wing planes + body
+    const group = new THREE.Group();
+    const bodyGeo = new THREE.SphereGeometry(0.15, 8, 6);
+    bodyGeo.scale(1.5, 0.7, 0.5);
+    const bodyMat = new THREE.MeshStandardMaterial({ color: type.color, roughness: 0.7, metalness: 0.0 });
+    const body = new THREE.Mesh(bodyGeo, bodyMat);
+    group.add(body);
+
+    const wingGeo = new THREE.PlaneGeometry(0.5, 0.25);
+    const wingMat = new THREE.MeshStandardMaterial({ color: type.color, roughness: 0.6, metalness: 0.0, side: THREE.DoubleSide, transparent: true, opacity: 0.9 });
+    const leftWing = new THREE.Mesh(wingGeo, wingMat);
+    leftWing.position.set(-0.15, 0.02, 0);
+    leftWing.rotation.y = Math.PI / 2;
+    group.add(leftWing);
+    const rightWing = new THREE.Mesh(wingGeo, wingMat);
+    rightWing.position.set(0.15, 0.02, 0);
+    rightWing.rotation.y = -Math.PI / 2;
+    group.add(rightWing);
+    mesh = group;
+    mesh.userData.wings = [leftWing, rightWing];
+  } else if (type.name === 'butterfly') {
+    const group = new THREE.Group();
+    const bodyGeo = new THREE.CylinderGeometry(0.02, 0.03, 0.15, 6);
+    bodyGeo.rotateX(Math.PI / 2);
+    const bodyMat = new THREE.MeshStandardMaterial({ color: 0x222222, roughness: 0.8, metalness: 0.0 });
+    const body = new THREE.Mesh(bodyGeo, bodyMat);
+    group.add(body);
+
+    const wingGeo = new THREE.PlaneGeometry(0.2, 0.15);
+    const wingMat = new THREE.MeshStandardMaterial({ color: type.color, roughness: 0.3, metalness: 0.1, side: THREE.DoubleSide, transparent: true, opacity: 0.8 });
+    for (let w = 0; w < 4; w++) {
+      const wing = new THREE.Mesh(wingGeo, wingMat);
+      wing.position.set((w % 2 === 0 ? -0.08 : 0.08), 0.02, (w < 2 ? 0.02 : -0.02));
+      wing.rotation.x = w < 2 ? -0.3 : 0.3;
+      wing.rotation.y = w % 2 === 0 ? 0.5 : -0.5;
+      group.add(wing);
+      group.userData.wings = group.userData.wings || [];
+      group.userData.wings.push(wing);
+    }
+    mesh = group;
+  } else if (type.name === 'fish') {
+    const bodyGeo = new THREE.SphereGeometry(0.15, 8, 6);
+    bodyGeo.scale(2.0, 0.5, 0.6);
+    const bodyMat = new THREE.MeshPhysicalMaterial({ color: type.color, roughness: 0.3, metalness: 0.4, transmission: 0.3, clearcoat: 0.5 });
+    mesh = new THREE.Mesh(bodyGeo, bodyMat);
+
+    // Tail fin
+    const tailGeo = new THREE.PlaneGeometry(0.15, 0.12);
+    const tailMat = new THREE.MeshStandardMaterial({ color: type.color, side: THREE.DoubleSide, transparent: true, opacity: 0.6 });
+    const tail = new THREE.Mesh(tailGeo, tailMat);
+    tail.position.set(-0.3, 0, 0);
+    tail.rotation.y = Math.PI / 2;
+    mesh.add(tail);
+    mesh.userData.tail = tail;
+  } else if (type.name === 'frog') {
+    const group = new THREE.Group();
+    const bodyGeo = new THREE.SphereGeometry(0.12, 8, 6);
+    bodyGeo.scale(1.3, 0.7, 1.0);
+    const bodyMat = new THREE.MeshStandardMaterial({ color: type.color, roughness: 0.8, metalness: 0.0 });
+    const body = new THREE.Mesh(bodyGeo, bodyMat);
+    group.add(body);
+
+    // Eyes
+    const eyeGeo = new THREE.SphereGeometry(0.04, 6, 4);
+    const eyeMat = new THREE.MeshStandardMaterial({ color: 0xffeedd, roughness: 0.1, metalness: 0.0 });
+    for (let e = -1; e <= 1; e += 2) {
+      const eye = new THREE.Mesh(eyeGeo, eyeMat);
+      eye.position.set(e * 0.06, 0.06, 0.09);
+      group.add(eye);
+    }
+    mesh = group;
+  } else {
+    // Deer, rabbit, fox - quadruped
+    const group = new THREE.Group();
+    const bodyGeo = new THREE.SphereGeometry(0.4 * type.size, 10, 8);
+    bodyGeo.scale(1.8, 0.9, 1.0);
+    const bodyMat = new THREE.MeshStandardMaterial({ color: type.color, roughness: 0.7, metalness: 0.0 });
+    const body = new THREE.Mesh(bodyGeo, bodyMat);
+    body.position.y = 0.4 * type.size;
+    group.add(body);
+
+    // Head
+    const headGeo = new THREE.SphereGeometry(0.2 * type.size, 8, 6);
+    headGeo.scale(1.2, 0.9, 0.8);
+    const head = new THREE.Mesh(headGeo, bodyMat);
+    head.position.set(0, 0.4 * type.size, 0.5 * type.size);
+    group.add(head);
+
+    // Legs
+    const legGeo = new THREE.CylinderGeometry(0.04 * type.size, 0.03 * type.size, 0.5 * type.size, 6);
+    const legMat = new THREE.MeshStandardMaterial({ color: type.color, roughness: 0.8, metalness: 0.0 });
+    const legOffsets = [
+      [-0.3, -0.3], [0.3, -0.3], [-0.3, 0.3], [0.3, 0.3]
+    ].map(([x, z]) => [x * type.size, z * type.size]);
+    legOffsets.forEach(([x, z], idx) => {
+      const leg = new THREE.Mesh(legGeo, legMat);
+      leg.position.set(x, 0.25 * type.size, z);
+      group.add(leg);
+      group.userData.legs = group.userData.legs || [];
+      group.userData.legs.push(leg);
+    });
+
+    // Ears for deer/rabbit/fox
+    if (type.name === 'deer' || type.name === 'rabbit' || type.name === 'fox') {
+      const earGeo = new THREE.ConeGeometry(0.05 * type.size, 0.15 * type.size, 6);
+      const earMat = new THREE.MeshStandardMaterial({ color: type.color, roughness: 0.8, metalness: 0.0 });
+      for (let e = -1; e <= 1; e += 2) {
+        const ear = new THREE.Mesh(earGeo, earMat);
+        ear.position.set(e * 0.08 * type.size, 0.6 * type.size, 0.25 * type.size);
+        ear.rotation.x = -0.3;
+        ear.rotation.z = e * 0.2;
+        group.add(ear);
+      }
+    }
+
+    // Tail
+    const tailGeo = new THREE.ConeGeometry(0.03 * type.size, 0.12 * type.size, 6);
+    const tail = new THREE.Mesh(tailGeo, bodyMat);
+    tail.position.set(0, 0.35 * type.size, -0.55 * type.size);
+    tail.rotation.x = Math.PI / 4;
+    group.add(tail);
+    group.userData.tail = tail;
+
+    mesh = group;
+  }
+
+  // Initial position
+  let x, z, y;
+  if (isWater) {
+    // Place in river
+    const t = Math.random();
+    const pt = state.riverCurve.getPoint(t);
+    x = pt.x + (Math.random() - 0.5) * 3;
+    z = pt.z + (Math.random() - 0.5) * 3;
+    y = -0.2;
+  } else if (isFlying) {
+    x = (Math.random() - 0.5) * CONFIG.estateRadius * 0.8;
+    z = (Math.random() - 0.5) * CONFIG.estateRadius * 0.8;
+    y = 10 + Math.random() * 40;
+  } else {
+    // Land animal
+    let attempts = 0;
+    do {
+      const angle = Math.random() * Math.PI * 2;
+      const dist = CONFIG.houseRadius + 10 + Math.random() * (CONFIG.mountainDistance - CONFIG.houseRadius - 30);
+      x = Math.cos(angle) * dist;
+      z = Math.sin(angle) * dist;
+      attempts++;
+    } while (attempts < 20 && (isNearRiver(x, z) || isNearHouse(x, z)));
+    y = 0;
+  }
+
+  mesh.position.set(x, y, z);
+  mesh.scale.setScalar(type.size);
+
+  return {
+    mesh,
+    type,
+    position: new THREE.Vector3(x, y, z),
+    velocity: new THREE.Vector3(),
+    target: new THREE.Vector3(),
+    wanderAngle: Math.random() * Math.PI * 2,
+    wanderTimer: 0,
+    state: 'wander', // wander, flee, graze, drink, rest
+    energy: 1.0,
+    hunger: Math.random() * 0.5,
+    thirst: Math.random() * 0.5,
+    age: Math.random() * 100,
+    herdId: type.herd ? Math.floor(Math.random() * 3) : -1
+  };
+}
+
+function updateWildlifeCount() {
+  const targetCount = parseInt(document.getElementById('wildlifeCount').value);
+  // Could dynamically add/remove, but for now just limit updates
+  state.targetWildlifeCount = targetCount;
+}
+
+// ─── 7. Lighting ──────────────────────────────────────────────────────────
+function createLighting() {
+  // Sun
+  const sun = new THREE.DirectionalLight(0xfff0d0, 2.5);
+  sun.position.set(-100, 200, 100);
+  sun.castShadow = true;
+  sun.shadow.mapSize.set(4096, 4096);
+  sun.shadow.camera.near = 1;
+  sun.shadow.camera.far = 500;
+  sun.shadow.camera.left = -120;
+  sun.shadow.camera.right = 120;
+  sun.shadow.camera.top = 120;
+  sun.shadow.camera.bottom = -120;
+  sun.shadow.bias = -0.0002;
+  sun.shadow.normalBias = 0.05;
+  sun.shadow.radius = 3;
+  scene.add(sun);
+  state.sun = sun;
+
+  // Ambient
+  const ambient = new THREE.HemisphereLight(0x8ec5e8, 0x5a4a3a, 0.8);
+  scene.add(ambient);
+  state.ambient = ambient;
+
+  // Fill lights for interior
+  for (let i = 0; i < 6; i++) {
+    const angle = (i / 6) * Math.PI * 2;
+    const light = new THREE.PointLight(0xfff5e0, 0.5, 30, 2);
+    light.position.set(Math.cos(angle) * CONFIG.houseRadius * 0.5, 3, Math.sin(angle) * CONFIG.houseRadius * 0.5);
+    light.castShadow = false;
+    scene.add(light);
+    state[`interiorLight${i}`] = light;
+  }
+
+  // Firefly lights (dynamic)
+  for (let i = 0; i < 20; i++) {
+    const light = new THREE.PointLight(0x88ff44, 0.3, 5, 2);
+    light.position.set((Math.random() - 0.5) * 100, 2 + Math.random() * 5, (Math.random() - 0.5) * 100);
+    light.castShadow = false;
+    scene.add(light);
+    state[`fireflyLight${i}`] = light;
+  }
+}
+
+// ─── Camera Views ─────────────────────────────────────────────────────────
+const views = {
+  aerial: { pos: [0, 85, 110], target: [0, 5, 0], fov: 42 },
+  ground: { pos: [0, 2.5, 45], target: [0, 3, 0], fov: 55 },
+  river: { pos: [0, 1.5, 35], target: [0, 0.5, 0], fov: 60 },
+  mountain: { pos: [0, 60, -200], target: [0, 10, 0], fov: 35 },
+  interior: { pos: [0, 2.2, 2], target: [0, 1.8, -5], fov: 75 }
+};
+
+function setView(name) {
+  state.currentView = name;
+  const v = views[name];
+  camera.fov = v.fov;
+  camera.updateProjectionMatrix();
+
+  const target = new THREE.Vector3(...v.target);
+  controls.target.lerp(target, 0.1);
+
+  const desiredPos = new THREE.Vector3(...v.pos);
+  camera.position.lerp(desiredPos, 0.1);
+
+  document.querySelectorAll('[data-view]').forEach(b => {
+    b.setAttribute('aria-pressed', b.dataset.view === name);
+  });
+}
+
+// ─── UI Binding ───────────────────────────────────────────────────────────
+function bindUI() {
+  // View buttons
+  document.querySelectorAll('[data-view]').forEach(btn => {
+    btn.onclick = () => setView(btn.dataset.view);
+  });
+
+  // Toggle buttons
+  const toggles = {
+    toggleRoof: 'roof', toggleRiver: 'river', toggleWildlife: 'wildlife',
+    toggleMountains: 'mountains', toggleFlowers: 'flowers', toggleSpin: 'autoRotate'
+  };
+  Object.entries(toggles).forEach(([id, key]) => {
+    const btn = document.getElementById(id);
+    btn.onclick = () => {
+      state[key] = !state[key];
+      btn.setAttribute('aria-pressed', state[key]);
+      if (groups[key]) groups[key].visible = state[key];
+    };
+  });
+
+  // Sliders
+  document.getElementById('timeOfDay').oninput = (e) => {
+    CONFIG.timeOfDay = parseFloat(e.target.value);
+    updateLightingForTime();
+  };
+  document.getElementById('riverSpeed').oninput = (e) => {
+    CONFIG.riverSpeed = parseFloat(e.target.value);
+    if (state.flowMaterial) state.flowMaterial.uniforms.uFlowSpeed.value = CONFIG.riverSpeed;
+    if (state.riverParticles) state.riverParticles.material.uniforms.uFlowSpeed.value = CONFIG.riverSpeed;
+  };
+  document.getElementById('wildlifeCount').oninput = (e) => updateWildlifeCount();
+  document.getElementById('windStrength').oninput = (e) => {
+    CONFIG.windStrength = parseFloat(e.target.value);
+    if (state.grassMaterial) state.grassMaterial.uniforms.uWindStrength.value = CONFIG.windStrength;
+    // Update flower materials
+    Object.keys(state).forEach(k => {
+      if (k.startsWith('flowerMeadow') && state[k].material) {
+        state[k].material.uniforms.uWindStrength.value = CONFIG.windStrength;
+      }
+    });
+  };
+
+  // Resize
+  new ResizeObserver(() => onResize()).observe(stage);
+  onResize();
+}
+
+function onResize() {
+  const w = stage.clientWidth, h = stage.clientHeight;
+  if (!w || !h) return;
+  renderer.setSize(w, h);
+  camera.aspect = w / h;
+  camera.updateProjectionMatrix();
+  composer.setSize(w, h);
+}
+
+function updateLightingForTime() {
+  const tod = CONFIG.timeOfDay;
+  const sunAngle = (tod - 0.25) * Math.PI * 2; // 0.25 = sunrise at east
+  const sunHeight = Math.sin(sunAngle);
+  const sunAzimuth = Math.cos(sunAngle);
+
+  // Sun position
+  const dist = 200;
+  state.sun.position.set(
+    Math.sin(sunAzimuth * Math.PI) * dist,
+    Math.max(10, sunHeight * 150),
+    Math.cos(sunAzimuth * Math.PI) * dist
+  );
+  state.sun.target.position.set(0, 0, 0);
+
+  // Sun intensity
+  let intensity = 0;
+  if (tod > 0.2 && tod < 0.8) {
+    intensity = Math.sin((tod - 0.2) / 0.6 * Math.PI) * 2.5;
+  }
+  state.sun.intensity = intensity;
+
+  // Ambient
+  const ambIntensity = THREE.MathUtils.lerp(0.3, 1.0, Math.min(1, intensity / 2.5));
+  state.ambient.intensity = ambIntensity;
+  state.ambient.groundColor.setHSL(0.1, 0.2, 0.15 + intensity * 0.1);
+
+  // Sky material
+  if (state.skyMaterial) {
+    state.skyMaterial.uniforms.uTimeOfDay.value = tod;
+    state.skyMaterial.uniforms.uSunPosition.value.copy(state.sun.position).normalize();
+  }
+
+  // Fog color
+  const fogColor = new THREE.Color();
+  if (tod < 0.2 || tod > 0.8) {
+    fogColor.setHSL(0.6, 0.1, 0.1);
+  } else if (tod < 0.3 || tod > 0.7) {
+    fogColor.setHSL(0.08, 0.4, 0.4);
+  } else {
+    fogColor.setHSL(0.55, 0.3, 0.7);
+  }
+  scene.fog.color.copy(fogColor);
+
+  // Interior lights
+  for (let i = 0; i < 6; i++) {
+    const light = state[`interiorLight${i}`];
+    if (light) light.intensity = tod < 0.3 || tod > 0.7 ? 1.0 : 0.1;
+  }
+
+  // Firefly lights
+  for (let i = 0; i < 20; i++) {
+    const light = state[`fireflyLight${i}`];
+    if (light) light.intensity = tod < 0.3 || tod > 0.7 ? 0.3 : 0;
+  }
+}
+
+// ─── Animation Loop ───────────────────────────────────────────────────────
+function animate() {
+  animationId = requestAnimationFrame(animate);
+
+  const delta = clock.getDelta();
+  state.time += delta;
+  state.frameCount++;
+
+  // FPS counter
+  if (state.time - state.lastFpsUpdate > 1) {
+    state.fps = Math.round(state.frameCount / (state.time - state.lastFpsUpdate));
+    state.frameCount = 0;
+    state.lastFpsUpdate = state.time;
+    updateStats();
+  }
+
+  // Update uniforms
+  updateUniforms(delta);
+
+  // Animate wildlife
+  animateWildlife(delta);
+
+  // Auto-rotate
+  if (state.autoRotate && state.currentView === 'aerial') {
+    const target = controls.target.clone();
+    const radius = camera.position.distanceTo(target);
+    const height = camera.position.y - target.y;
+    const angle = state.time * 0.05;
+    camera.position.x = target.x + Math.sin(angle) * radius;
+    camera.position.z = target.z + Math.cos(angle) * radius;
+    camera.lookAt(target);
+  }
+
+  controls.update();
+
+  // Render with composer
+  composer.render();
+}
+
+function updateUniforms(delta) {
+  const t = state.time;
+
+  // Sky
+  if (state.skyMaterial) state.skyMaterial.uniforms.uTime.value = t;
+
+  // River flow
+  if (state.flowMaterial) state.flowMaterial.uniforms.uTime.value = t;
+  if (state.riverParticles) state.riverParticles.material.uniforms.uTime.value = t;
+
+  // Grass
+  if (state.grassMaterial) {
+    state.grassMaterial.uniforms.uTime.value = t;
+    state.grassMaterial.uniforms.uWindDirection.value.set(Math.sin(t * 0.05), Math.cos(t * 0.05));
+  }
+
+  // Flowers
+  Object.keys(state).forEach(k => {
+    if (k.startsWith('flowerMeadow') && state[k].material) {
+      state[k].material.uniforms.uTime.value = t;
+    }
+  });
+
+  // Atmospheric particles
+  if (state.atmoMaterial) state.atmoMaterial.uniforms.uTime.value = t;
+
+  // Bird wings
+  state.animals.forEach(a => {
+    if (a.type.fly && a.mesh.userData.wings) {
+      const flap = Math.sin(t * 15 + a.wanderAngle) * 0.8;
+      a.mesh.userData.wings.forEach((w, i) => {
+        w.rotation.x = (i === 0 ? flap : -flap) * 0.5;
+      });
+    }
+    if (a.type.name === 'butterfly' && a.mesh.userData.wings) {
+      a.mesh.userData.wings.forEach((w, i) => {
+        w.rotation.z = Math.sin(t * 20 + a.wanderAngle + i) * 0.6;
+      });
+    }
+    if (a.type.name === 'fish' && a.mesh.userData.tail) {
+      a.mesh.userData.tail.rotation.z = Math.sin(t * 8 + a.wanderAngle) * 0.4;
+    }
+  });
+}
+
+function animateWildlife(delta) {
+  state.animals.forEach(animal => {
+    if (!state.wildlifeVisible) {
+      animal.mesh.visible = false;
+      return;
+    }
+    animal.mesh.visible = true;
+
+    const type = animal.type;
+    const isFlying = type.fly;
+    const isWater = type.water;
+
+    // AI Behavior
+    animal.wanderTimer -= delta;
+    animal.energy = Math.max(0, animal.energy - delta * 0.01);
+    animal.hunger = Math.min(1, animal.hunger + delta * 0.005);
+    animal.thirst = Math.min(1, animal.thirst + delta * 0.008);
+
+    // State transitions
+    if (animal.thirst > 0.7 && animal.state !== 'drink') {
+      animal.state = 'drink';
+      animal.target = getRiverPoint();
+    } else if (animal.hunger > 0.6 && animal.state !== 'graze' && !isFlying && !isWater) {
+      animal.state = 'graze';
+      animal.target = getGrazingPoint(animal.position);
+    } else if (animal.energy < 0.2 && animal.state !== 'rest') {
+      animal.state = 'rest';
+      animal.wanderTimer = 5 + Math.random() * 10;
+    } else if (animal.wanderTimer <= 0 && animal.state === 'wander') {
+      animal.wanderAngle += (Math.random() - 0.5) * 1.5;
+      animal.wanderTimer = 3 + Math.random() * 7;
+    }
+
+    // Movement
+    let moveSpeed = type.speed * delta;
+    const pos = animal.mesh.position;
+    const vel = animal.velocity;
+
+    switch (animal.state) {
+      case 'wander':
+        if (!isFlying && !isWater) {
+          vel.x = Math.cos(animal.wanderAngle) * moveSpeed;
+          vel.z = Math.sin(animal.wanderAngle) * moveSpeed;
+        } else if (isFlying) {
+          vel.x = Math.cos(animal.wanderAngle) * moveSpeed * 0.5;
+          vel.z = Math.sin(animal.wanderAngle) * moveSpeed * 0.5;
+          vel.y = (Math.random() - 0.5) * moveSpeed * 0.3;
+        } else {
+          // Fish follow river
+          const t = (animal.position.x + animal.position.z) * 0.01 + state.time * 0.1;
+          const pt = state.riverCurve.getPoint((t % 1 + 1) % 1);
+          const toTarget = new THREE.Vector3().subVectors(pt, pos).normalize();
+          vel.lerp(toTarget.multiplyScalar(moveSpeed), 0.05);
+        }
+        break;
+
+      case 'graze':
+        const toGraze = new THREE.Vector3().subVectors(animal.target, pos);
+        toGraze.y = 0;
+        if (toGraze.length() < 1) {
+          animal.state = 'wander';
+          animal.wanderTimer = 2 + Math.random() * 4;
+          animal.hunger = Math.max(0, animal.hunger - 0.3);
+        } else {
+          toGraze.normalize().multiplyScalar(moveSpeed * 0.5);
+          vel.lerp(toGraze, 0.1);
+        }
+        break;
+
+      case 'drink':
+        const toDrink = new THREE.Vector3().subVectors(animal.target, pos);
+        toDrink.y = 0;
+        if (toDrink.length() < 2) {
+          animal.state = 'wander';
+          animal.wanderTimer = 3 + Math.random() * 5;
+          animal.thirst = Math.max(0, animal.thirst - 0.5);
+        } else {
+          toDrink.normalize().multiplyScalar(moveSpeed);
+          vel.lerp(toDrink, 0.1);
+        }
+        break;
+
+      case 'rest':
+        vel.multiplyScalar(0.95);
+        animal.energy = Math.min(1, animal.energy + delta * 0.05);
+        if (animal.energy > 0.7) {
+          animal.state = 'wander';
+          animal.wanderTimer = 2 + Math.random() * 4;
+        }
+        break;
+    }
+
+    // Herd behavior
+    if (type.herd && animal.herdId >= 0) {
+      const herdMates = state.animals.filter(a => a.herdId === animal.herdId && a !== animal);
+      if (herdMates.length > 0) {
+        const center = new THREE.Vector3();
+        herdMates.forEach(m => center.add(m.position));
+        center.divideScalar(herdMates.length);
+        const toHerd = new THREE.Vector3().subVectors(center, pos);
+        toHerd.y = 0;
+        if (toHerd.length() > 15) {
+          toHerd.normalize().multiplyScalar(moveSpeed * 0.3);
+          vel.add(toHerd);
+        }
+        // Alignment
+        const avgVel = new THREE.Vector3();
+        herdMates.forEach(m => avgVel.add(m.velocity));
+        avgVel.divideScalar(herdMates.length);
+        vel.lerp(avgVel, 0.02);
+      }
+    }
+
+    // Avoid house
+    if (!isFlying && !isWater && pos.distanceTo(new THREE.Vector3(0, 0, 0)) < CONFIG.houseRadius + 5) {
+      const away = pos.clone().normalize().multiplyScalar(moveSpeed * 2);
+      vel.add(away);
+    }
+
+    // Avoid mountains
+    if (!isFlying && pos.length() > CONFIG.mountainDistance - 20) {
+      const away = pos.clone().normalize().multiplyScalar(-moveSpeed);
+      vel.add(away);
+    }
+
+    // Boundaries
+    if (isFlying) {
+      pos.y = THREE.MathUtils.clamp(pos.y, 5, 80);
+    } else if (isWater) {
+      pos.y = -0.2;
+    } else {
+      pos.y = Math.max(0, pos.y);
+    }
+
+    // Apply velocity
+    pos.add(vel);
+    vel.multiplyScalar(0.98); // Damping
+
+    // Orient mesh to velocity
+    if (vel.lengthSq() > 0.0001 && !isFlying) {
+      const targetRot = Math.atan2(vel.x, vel.z);
+      animal.mesh.rotation.y = THREE.MathUtils.lerp(animal.mesh.rotation.y, targetRot, 0.1);
+    }
+
+    // Leg animation for quadrupeds
+    if (animal.mesh.userData.legs && !isFlying && !isWater) {
+      const walkCycle = state.time * 8 + animal.wanderAngle;
+      animal.mesh.userData.legs.forEach((leg, i) => {
+        const phase = walkCycle + (i % 2 === 0 ? 0 : Math.PI);
+        leg.rotation.x = Math.sin(phase) * 0.4 * Math.min(1, vel.length() / type.speed);
+      });
+    }
+  });
+}
+
+function getRiverPoint() {
+  const t = Math.random();
+  const pt = state.riverCurve.getPoint(t);
+  return new THREE.Vector3(pt.x, 0, pt.z);
+}
+
+function getGrazingPoint(from) {
+  // Find nearby grass/flower area
+  const angle = Math.random() * Math.PI * 2;
+  const dist = 10 + Math.random() * 30;
+  return new THREE.Vector3(
+    from.x + Math.cos(angle) * dist,
+    0,
+    from.z + Math.sin(angle) * dist
+  );
+}
+
+function isNearRiver(x, z) {
+  // Check distance to river curve
+  const pt = new THREE.Vector3(x, 0, z);
+  const t = state.riverCurve.getClosestPoint(pt);
+  return pt.distanceTo(t) < 8;
+}
+
+function isNearHouse(x, z) {
+  return Math.sqrt(x * x + z * z) < CONFIG.houseRadius + 8;
+}
+
+function updateStats() {
+  let tris = 0;
+  scene.traverse(obj => {
+    if (obj.isMesh && obj.geometry) {
+      const geo = obj.geometry;
+      if (geo.index) tris += geo.index.count / 3;
+      else if (geo.attributes.position) tris += geo.attributes.position.count / 3;
+    }
+  });
+  statsEl.textContent = `Triangles: ${(tris / 1e6).toFixed(2)}M | FPS: ${state.fps} | Entities: ${state.animals.length}`;
+}
+
+// ─── Helpers ──────────────────────────────────────────────────────────────
+function hslToRgb(h, s, l) {
+  const a = s * Math.min(l, 1 - l);
+  const f = (n) => {
+    const k = (n + h * 12) % 12;
+    return l - a * Math.max(Math.min(k - 3, 9 - k), 1);
+  };
+  return [f(0), f(8), f(4)];
+}
+
+// ─── Start ────────────────────────────────────────────────────────────────
+init().catch(console.error);
+</script>
+</body>
+</html>
